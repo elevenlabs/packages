@@ -79,6 +79,7 @@ function installOutputEnvironment() {
     gain: {
       value: 1,
       cancelScheduledValues: vi.fn(),
+      setValueAtTime: vi.fn(),
       exponentialRampToValueAtTime: vi.fn(),
     },
   };
@@ -267,5 +268,75 @@ describe("MediaDeviceOutput.close", () => {
     expect(env.audios[0]?.pause).toHaveBeenCalledOnce();
     expect(env.audioContext.close).toHaveBeenCalledOnce();
     expect(env.port.close).not.toHaveBeenCalled();
+  });
+});
+
+describe("MediaDeviceOutput.interrupt", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.mocked(loadAudioConcatProcessor).mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  it("fades out from the current volume starting now, not from when the last chunk arrived", async () => {
+    const env = installOutputEnvironment();
+    const output = await MediaDeviceOutput.create(OUTPUT);
+
+    // The last chunk arrives at 0 s, and the user interrupts 3 s later while
+    // it is still playing
+    output.playAudio(new ArrayBuffer(2));
+    env.audioContext.currentTime = 3;
+    output.interrupt();
+
+    const { gain } = env.gain;
+    expect(gain.cancelScheduledValues).toHaveBeenLastCalledWith(3);
+    expect(gain.setValueAtTime).toHaveBeenCalledExactlyOnceWith(1, 3);
+    expect(gain.exponentialRampToValueAtTime).toHaveBeenCalledExactlyOnceWith(
+      0.0001,
+      3.15
+    );
+    const sequence = [
+      gain.cancelScheduledValues,
+      gain.setValueAtTime,
+      gain.exponentialRampToValueAtTime,
+    ].map(lastCallOrder);
+    expect(sequence).toEqual([...sequence].sort((a, b) => a - b));
+  });
+
+  it("fades out from the volume set with setVolume", async () => {
+    const env = installOutputEnvironment();
+    const output = await MediaDeviceOutput.create(OUTPUT);
+
+    output.setVolume(0.4);
+    env.audioContext.currentTime = 1;
+    output.interrupt();
+
+    expect(env.gain.gain.setValueAtTime).toHaveBeenCalledExactlyOnceWith(
+      0.4,
+      1
+    );
+  });
+
+  it("flushes queued audio and restores the volume once the fade ends", async () => {
+    vi.useFakeTimers();
+    const env = installOutputEnvironment();
+    const output = await MediaDeviceOutput.create(OUTPUT);
+    output.playAudio(new ArrayBuffer(2));
+    env.port.postMessage.mockClear();
+
+    output.interrupt();
+    expect(env.port.postMessage).toHaveBeenCalledExactlyOnceWith({
+      type: "interrupt",
+    });
+    env.gain.gain.value = 0.0001;
+
+    vi.advanceTimersByTime(149);
+    expect(env.port.postMessage).toHaveBeenCalledOnce();
+
+    vi.advanceTimersByTime(1);
+    expect(env.port.postMessage).toHaveBeenLastCalledWith({
+      type: "clearInterrupted",
+    });
+    expect(env.gain.gain.value).toBe(1);
   });
 });
