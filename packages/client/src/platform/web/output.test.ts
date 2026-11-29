@@ -317,7 +317,25 @@ describe("MediaDeviceOutput.interrupt", () => {
     );
   });
 
-  it("flushes queued audio and restores the volume once the fade ends", async () => {
+  it("keeps fading from the current level when interrupted again mid-fade", async () => {
+    const env = installOutputEnvironment();
+    const output = await MediaDeviceOutput.create(OUTPUT);
+    const { gain } = env.gain;
+
+    output.interrupt();
+    // Halfway through the fade. Some browsers compute `value` from the
+    // schedule, so cancelling the ramp first would report full volume again.
+    gain.value = 0.01;
+    gain.cancelScheduledValues.mockImplementation(() => {
+      gain.value = 1;
+    });
+    env.audioContext.currentTime = 0.075;
+    output.interrupt();
+
+    expect(gain.setValueAtTime).toHaveBeenLastCalledWith(0.01, 0.075);
+  });
+
+  it("flushes queued audio once the fade ends and restores the volume with the next audio", async () => {
     vi.useFakeTimers();
     const env = installOutputEnvironment();
     const output = await MediaDeviceOutput.create(OUTPUT);
@@ -337,6 +355,10 @@ describe("MediaDeviceOutput.interrupt", () => {
     expect(env.port.postMessage).toHaveBeenLastCalledWith({
       type: "clearInterrupted",
     });
+    // The old queue may still be playing until the worklet gets the flush
+    expect(env.gain.gain.value).toBe(0.0001);
+
+    output.playAudio(new ArrayBuffer(2));
     expect(env.gain.gain.value).toBe(1);
   });
 });

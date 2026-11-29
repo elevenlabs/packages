@@ -286,19 +286,24 @@ export class MediaDeviceOutput
     // previous automation event, usually the volume set by the last
     // playAudio() call. Audio arrives ahead of playback, so without this
     // anchor most of the fade could already be in the past and the voice
-    // would cut out at once.
+    // would cut out at once. Read the volume before cancelling: some browsers
+    // compute it from the schedule, and a second interrupt during the fade
+    // would otherwise jump back to full volume.
     const now = this.context.currentTime;
+    const currentGain = this.gain.gain.value;
     this.gain.gain.cancelScheduledValues(now);
-    this.gain.gain.setValueAtTime(this.gain.gain.value, now);
+    this.gain.gain.setValueAtTime(currentGain, now);
     this.gain.gain.exponentialRampToValueAtTime(
       0.0001,
       now + resetDuration / 1000
     );
 
-    // After fade completes, restore volume and accept new audio
+    // After the fade completes, flush the queued audio and accept new audio.
+    // Keep the gain down: the worklet keeps playing the old queue until the
+    // flush message arrives, so restoring the volume here could let a few ms
+    // of it through at full volume. playAudio() restores the volume.
     this.interruptTimeout = setTimeout(() => {
       this.interrupted = false;
-      this.gain.gain.value = this.volume;
       this.worklet.port.postMessage({ type: "clearInterrupted" });
       this.interruptTimeout = null;
     }, resetDuration);
