@@ -84,7 +84,11 @@ export function ExpandableTriggerActions({
     <>
       {/* Active-call controls, collapsed mid-call. */}
       {variant === "full" && (
-        <SizeTransition visible={collapsedConnected} className="p-1">
+        <SizeTransition
+          visible={collapsedConnected}
+          keepMounted
+          className="p-1"
+        >
           <Avatar />
         </SizeTransition>
       )}
