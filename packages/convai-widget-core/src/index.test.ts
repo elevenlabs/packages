@@ -1450,6 +1450,31 @@ describe("elevenlabs-convai", () => {
     });
   });
 
+  it("should keep the launcher orb when the sheet closes", async () => {
+    const widget = setupWebComponent({
+      "agent-id": "basic",
+      variant: "compact",
+      transcript: "true",
+      "default-expanded": "true",
+    });
+    const launcherCanvas = () =>
+      Array.from(widget.shadowRoot!.querySelectorAll("canvas")).find(
+        canvas => !canvas.closest(".sheet")
+      );
+
+    await expect.poll(launcherCanvas).toBeTruthy();
+    const canvas = launcherCanvas();
+    await page
+      .getByRole("button", { name: "Collapse", exact: true })
+      .first()
+      .click();
+
+    await expect
+      .poll(() => widget.shadowRoot?.querySelector(".sheet"))
+      .toBeNull();
+    expect(launcherCanvas()).toBe(canvas);
+  });
+
   describe("markdown rendering", () => {
     beforeEach(() => {
       setupWebComponent({
