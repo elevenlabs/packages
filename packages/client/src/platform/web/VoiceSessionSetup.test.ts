@@ -1,8 +1,12 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+const { isIosDevice } = vi.hoisted(() => ({
+  isIosDevice: vi.fn(() => false),
+}));
+
 vi.mock("./compatibility.js", () => ({
   isAndroidDevice: () => false,
-  isIosDevice: () => false,
+  isIosDevice,
 }));
 
 vi.mock("../../utils/ConnectionFactory.js", () => ({
@@ -30,6 +34,7 @@ async function runSetup(options: Partial<Options>) {
 describe("webSessionSetup preliminary microphone request", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
+    isIosDevice.mockReturnValue(false);
   });
 
   it("asks for the chosen input device when inputDeviceId is set", async () => {
@@ -42,6 +47,18 @@ describe("webSessionSetup preliminary microphone request", () => {
       audio: { deviceId: { exact: "built-in-mic" } },
     });
     expect(track.stop).toHaveBeenCalledOnce();
+  });
+
+  it("asks for the chosen input device as ideal on iOS", async () => {
+    isIosDevice.mockReturnValue(true);
+    const { getUserMedia } = installMediaDevices();
+
+    await runSetup({ inputDeviceId: "built-in-mic" });
+
+    expect(getUserMedia).toHaveBeenCalledOnce();
+    expect(getUserMedia).toHaveBeenCalledWith({
+      audio: { deviceId: { ideal: "built-in-mic" } },
+    });
   });
 
   it.each([

@@ -43,7 +43,7 @@ async function requestMicrophone(deviceId?: string): Promise<MediaStream> {
   }
   try {
     return await navigator.mediaDevices.getUserMedia({
-      audio: { deviceId: { exact: deviceId } },
+      audio: { deviceId: MediaDeviceInput.getDeviceIdConstraint(deviceId) },
     });
   } catch (error) {
     if ((error as { name?: unknown } | null)?.name !== "OverconstrainedError") {
