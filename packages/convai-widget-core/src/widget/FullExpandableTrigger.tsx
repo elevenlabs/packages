@@ -32,6 +32,7 @@ export function FullExpandableTrigger({
     >
       <SizeTransition
         visible={!expanded.value && isDisconnected.value}
+        keepMounted
         className="p-1 w-full"
       >
         <div className="flex items-center gap-2 min-w-60">
