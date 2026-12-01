@@ -37,6 +37,22 @@ async function requestWakeLock(): Promise<WakeLockSentinel | null> {
   return null;
 }
 
+async function requestMicrophone(deviceId?: string): Promise<MediaStream> {
+  if (!deviceId) {
+    return navigator.mediaDevices.getUserMedia({ audio: true });
+  }
+  try {
+    return await navigator.mediaDevices.getUserMedia({
+      audio: { deviceId: { exact: deviceId } },
+    });
+  } catch (error) {
+    if ((error as { name?: unknown } | null)?.name !== "OverconstrainedError") {
+      throw error;
+    }
+    return navigator.mediaDevices.getUserMedia({ audio: true });
+  }
+}
+
 /**
  * Sets up WebSocket-specific input and output controllers using
  * web MediaDevice APIs (AudioContext, AudioWorklet, etc.).
@@ -108,11 +124,7 @@ export async function webSessionSetup(
 
     // Some browsers won't allow calling getSupportedConstraints or
     // enumerateDevices before getting approval for microphone access.
-    preliminaryInputStream = await navigator.mediaDevices.getUserMedia({
-      audio: options.inputDeviceId
-        ? { deviceId: { ideal: options.inputDeviceId } }
-        : true,
-    });
+    preliminaryInputStream = await requestMicrophone(options.inputDeviceId);
 
     const platform = detectPlatform();
     await applyDelay(resolveDelay(options.connectionDelay, platform));
