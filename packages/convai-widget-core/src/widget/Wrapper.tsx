@@ -64,13 +64,17 @@ export const Wrapper = memo(function Wrapper() {
       !wasMinimized(sessionConfig.peek())
   );
   // subscribe runs synchronously, so a reload right after minimizing still sees it
-  useEffect(
-    () =>
-      expanded.subscribe(open =>
-        rememberMinimized(sessionConfig.peek(), !open)
-      ),
-    [expanded, sessionConfig]
-  );
+  useEffect(() => {
+    // The first call is the state on load, which the visitor didn't choose
+    let initial = true;
+    return expanded.subscribe(open => {
+      if (initial) {
+        initial = false;
+        return;
+      }
+      rememberMinimized(sessionConfig.peek(), !open);
+    });
+  }, [expanded, sessionConfig]);
   useNavigationResumeLifecycle();
   const hidden = useSignal(false);
   const sawError = useSignal(false);

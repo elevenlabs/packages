@@ -239,15 +239,19 @@ describe("Persistent sessions", () => {
     await sendMessage("Where is my parcel?");
 
     firstMount.remove();
-    setupWebComponent(collapsedWidget);
+    const secondMount = setupWebComponent(collapsedWidget);
 
-    const messageButton = page.getByRole("button", { name: "Message" });
-    await expect.element(messageButton).toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "Message" }))
+      .toBeInTheDocument();
     expect(
       page.getByRole("textbox", { name: "Text message input" }).all()
     ).toHaveLength(0);
 
-    await messageButton.click();
+    // Staying closed isn't a minimize, so a wider screen reopens it
+    secondMount.remove();
+    await page.viewport(1280, 800);
+    setupWebComponent(collapsedWidget);
     await expect
       .element(page.getByText("You said: Where is my parcel?"))
       .toBeInTheDocument();
