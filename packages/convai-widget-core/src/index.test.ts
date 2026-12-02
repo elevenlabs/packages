@@ -1414,6 +1414,42 @@ describe("elevenlabs-convai", () => {
     });
   });
 
+  describe("launcher colors", () => {
+    const launcher = (widget: HTMLElement) =>
+      getComputedStyle(widget.shadowRoot!.querySelector(".launcher")!);
+    const sheet = (widget: HTMLElement) =>
+      getComputedStyle(widget.shadowRoot!.querySelector(".sheet")!);
+
+    it("should color the launcher apart from the sheet", async () => {
+      const widget = setupWebComponent({
+        "agent-id": "launcher_colors",
+        variant: "compact",
+        "default-expanded": "true",
+      });
+
+      await expect
+        .poll(() => widget.shadowRoot?.querySelector(".sheet"))
+        .toBeTruthy();
+      expect(launcher(widget).backgroundColor).toBe("rgb(0, 0, 0)");
+      expect(launcher(widget).color).toBe("rgb(255, 255, 255)");
+      expect(sheet(widget).backgroundColor).toBe("rgb(255, 255, 255)");
+      expect(sheet(widget).color).toBe("rgb(0, 0, 0)");
+    });
+
+    it("should fall back to the base colors", async () => {
+      const widget = setupWebComponent({
+        "agent-id": "basic",
+        variant: "compact",
+      });
+
+      await expect
+        .poll(() => widget.shadowRoot?.querySelector(".launcher"))
+        .toBeTruthy();
+      expect(launcher(widget).backgroundColor).toBe("rgb(255, 255, 255)");
+      expect(launcher(widget).color).toBe("rgb(0, 0, 0)");
+    });
+  });
+
   it("should keep the launcher orb when the sheet closes", async () => {
     const widget = setupWebComponent({
       "agent-id": "basic",

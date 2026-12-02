@@ -45,6 +45,16 @@
     );
   }
 
+  .launcher {
+    --el-base: var(--el-launcher-base);
+    --el-base-hover: var(--el-launcher-base-hover);
+    --el-base-active: var(--el-launcher-base-active);
+    --el-base-border: var(--el-launcher-base-border);
+    --el-base-subtle: var(--el-launcher-base-subtle);
+    --el-base-primary: var(--el-launcher-base-primary);
+    color: var(--el-base-primary);
+  }
+
   .focus-ring {
     @apply ring-accent ring-offset-base focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none;
   }

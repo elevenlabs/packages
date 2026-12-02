@@ -36,7 +36,7 @@ export function Trigger({ expandable, expanded, onDismiss }: TriggerProps) {
         expanded={expanded}
         onDismiss={onDismiss}
         className={clsx(
-          "bg-base shadow-md pointer-events-auto overflow-hidden",
+          "launcher bg-base shadow-md pointer-events-auto overflow-hidden",
           (isDisconnected.value || expanded.value) && "cursor-pointer"
         )}
         onClick={
@@ -50,7 +50,7 @@ export function Trigger({ expandable, expanded, onDismiss }: TriggerProps) {
   return (
     <Layout
       onDismiss={onDismiss}
-      className="bg-base shadow-md pointer-events-auto overflow-hidden"
+      className="launcher bg-base shadow-md pointer-events-auto overflow-hidden"
     />
   );
 }
