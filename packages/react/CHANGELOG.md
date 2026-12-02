@@ -1,5 +1,19 @@
 # @elevenlabs/react
 
+## 1.25.0
+
+### Minor Changes
+
+- b309f8e: Add `onAgentSpeakerChange(voiceId)`, called when audio in a different voice starts playing. Interrupted audio never reports its voice. On WebRTC it is called when the server announces the speaker. `@elevenlabs/types` gains the `agent_speaker` event.
+- a5fde30: Add `withAvatarAspectRatio(options, aspectRatio)` to the experimental `./experimental` subpath. It asks for the session's avatar video in `"16:9"`, `"9:16"` or `"1:1"`, which the avatar renders where its model supports that shape. These exports may change in any release.
+
+### Patch Changes
+
+- Updated dependencies [b309f8e]
+- Updated dependencies [a5fde30]
+- Updated dependencies [f4655f1]
+  - @elevenlabs/client@1.39.0
+
 ## 1.24.0
 
 ### Minor Changes

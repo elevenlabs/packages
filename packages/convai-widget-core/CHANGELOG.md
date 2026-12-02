@@ -1,5 +1,19 @@
 # @elevenlabs/convai-widget-core
 
+## 0.29.0
+
+### Minor Changes
+
+- a1dff4d: Add `launcher_base`, `launcher_base_hover`, `launcher_base_active`, `launcher_base_border`, `launcher_base_subtle`, and `launcher_base_primary` styles to color the widget launcher separately from the sheet. Each falls back to its `base` counterpart, so existing widgets look the same.
+
+### Patch Changes
+
+- 95e7e39: Stop the launcher orb from flickering when the sheet closes.
+- Updated dependencies [b309f8e]
+- Updated dependencies [a5fde30]
+- Updated dependencies [f4655f1]
+  - @elevenlabs/client@1.39.0
+
 ## 0.28.1
 
 ### Patch Changes
