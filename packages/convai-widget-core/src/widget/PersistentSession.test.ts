@@ -225,20 +225,29 @@ describe("Persistent sessions", () => {
       .toBeInTheDocument();
   });
 
-  it("stays minimized after a reload when the visitor minimized the chat", async () => {
-    const firstMount = mountPersistentWidget();
-    await sendMessage("Where is my parcel?");
+  it("stays minimized after a reload and reopens without asking for terms again", async () => {
+    const firstMount = mountPersistentWidget("persistent_session_terms");
+    await typeMessage("Where is my parcel?");
+    await page.getByRole("button", { name: "Accept" }).click();
+    await expect
+      .element(page.getByText("You said: Where is my parcel?"))
+      .toBeInTheDocument();
     collapseWidget();
 
     firstMount.remove();
-    mountPersistentWidget();
+    mountPersistentWidget("persistent_session_terms");
 
-    await expect
-      .element(page.getByRole("button", { name: "Message" }))
-      .toBeInTheDocument();
+    const messageButton = page.getByRole("button", { name: "Message" });
+    await expect.element(messageButton).toBeInTheDocument();
     expect(
       page.getByRole("textbox", { name: "Text message input" }).all()
     ).toHaveLength(0);
+
+    await messageButton.click();
+    await expect
+      .element(page.getByText("You said: Where is my parcel?"))
+      .toBeInTheDocument();
+    expect(page.getByText("Test terms").all()).toHaveLength(0);
   });
 
   it("stays collapsed when there is no conversation to resume", async () => {

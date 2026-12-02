@@ -22,11 +22,15 @@ interface TriggerProps {
 export function Trigger({ expandable, expanded, onDismiss }: TriggerProps) {
   const variant = useWidgetConfig().value.variant;
   const terms = useTerms();
-  const { isDisconnected } = useConversation();
+  const { isDisconnected, hasStoredSession, pendingNavigationResume } =
+    useConversation();
   const toggleExpanded = useCallback(async () => {
-    await terms.requestTerms();
+    // A waiting conversation was started behind the terms
+    if (!hasStoredSession.peek() && !pendingNavigationResume.peek()) {
+      await terms.requestTerms();
+    }
     expanded.value = !expanded.peek();
-  }, [expanded]);
+  }, [expanded, terms, hasStoredSession, pendingNavigationResume]);
 
   const isFull = variant === "full";
   if (expandable) {

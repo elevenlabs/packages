@@ -37,6 +37,7 @@ export function ExpandableTriggerActions({
   const {
     isDisconnected,
     startSession,
+    hasStoredSession,
     pendingNavigationResume,
     continueNavigationCall,
   } = useConversation();
@@ -73,10 +74,13 @@ export function ExpandableTriggerActions({
   const handleMessage = useCallback(
     async (e: TargetedEvent<HTMLElement>) => {
       e.stopPropagation();
-      await terms.requestTerms();
+      // A waiting conversation was started behind the terms
+      if (!hasStoredSession.peek() && !pendingNavigationResume.peek()) {
+        await terms.requestTerms();
+      }
       openSheet({ focusInput: true });
     },
-    [terms, openSheet]
+    [terms, openSheet, hasStoredSession, pendingNavigationResume]
   );
 
   // Continues a call a navigation interrupted without reopening the sheet
