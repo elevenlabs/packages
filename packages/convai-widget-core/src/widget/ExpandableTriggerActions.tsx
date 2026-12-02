@@ -34,7 +34,12 @@ export function ExpandableTriggerActions({
   const config = useWidgetConfig();
   const variant = config.value.variant;
   const isTiny = variant === "tiny";
-  const { isDisconnected, startSession } = useConversation();
+  const {
+    isDisconnected,
+    startSession,
+    pendingNavigationResume,
+    continueNavigationCall,
+  } = useConversation();
   const callDisabled = useCallButtonDisabled();
   const text = useTextContents();
   const terms = useTerms();
@@ -74,7 +79,18 @@ export function ExpandableTriggerActions({
     [terms, openSheet]
   );
 
+  // Continues a call a navigation interrupted without reopening the sheet
+  const handleResumeCall = useCallback(
+    (e: TargetedEvent<HTMLElement>) => {
+      e.stopPropagation();
+      void continueNavigationCall(e.currentTarget);
+    },
+    [continueNavigationCall]
+  );
+
   const collapsedDisconnected = !expanded.value && isDisconnected.value;
+  const offersResume = !!pendingNavigationResume.value;
+  const callLabel = offersResume ? text.resume_call : text.start_call;
   const collapsedConnected = !expanded.value && !isDisconnected.value;
   const showTriggerLanguageSelector =
     collapsedDisconnected &&
@@ -117,10 +133,10 @@ export function ExpandableTriggerActions({
           variant="primary"
           icon="phone"
           disabled={callDisabled.value}
-          aria-label={text.start_call}
-          onClick={handleStartCall}
+          aria-label={callLabel}
+          onClick={offersResume ? handleResumeCall : handleStartCall}
         >
-          {!isTiny ? text.start_call : undefined}
+          {!isTiny ? callLabel : undefined}
         </Button>
       </SizeTransition>
       <SizeTransition

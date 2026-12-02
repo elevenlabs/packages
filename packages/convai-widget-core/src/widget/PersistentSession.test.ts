@@ -225,6 +225,22 @@ describe("Persistent sessions", () => {
       .toBeInTheDocument();
   });
 
+  it("stays minimized after a reload when the visitor minimized the chat", async () => {
+    const firstMount = mountPersistentWidget();
+    await sendMessage("Where is my parcel?");
+    collapseWidget();
+
+    firstMount.remove();
+    mountPersistentWidget();
+
+    await expect
+      .element(page.getByRole("button", { name: "Message" }))
+      .toBeInTheDocument();
+    expect(
+      page.getByRole("textbox", { name: "Text message input" }).all()
+    ).toHaveLength(0);
+  });
+
   it("stays collapsed when there is no conversation to resume", async () => {
     setupWebComponent({
       "agent-id": "persistent_session",

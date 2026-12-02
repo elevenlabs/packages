@@ -102,6 +102,26 @@ describe("Resuming a call after a navigation", () => {
     await expectContextualUpdate("Looking at womens boots");
   });
 
+  it("stays minimized and continues the call from the launcher", async () => {
+    const firstMount = mountWidget();
+    await startCall();
+    await expect
+      .element(page.getByText("Looking at womens boots"))
+      .toBeInTheDocument();
+    document.dispatchEvent(
+      new CustomEvent("elevenlabs-agent:expand", {
+        detail: { action: "collapse" },
+      })
+    );
+    navigateAway(firstMount);
+
+    mountWidget();
+    await resumeButton().click();
+
+    await expectContextualUpdate("Looking at womens boots");
+    expect(page.getByText("Looking at womens boots").all()).toHaveLength(0);
+  });
+
   it("does nothing when the option is off", async () => {
     const mount = mountWidget("navigation_resume", {});
     await startCall();

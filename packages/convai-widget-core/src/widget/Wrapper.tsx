@@ -1,4 +1,4 @@
-import { memo } from "preact/compat";
+import { memo, useEffect } from "preact/compat";
 import { useComputed, useSignal, useSignalEffect } from "@preact/signals";
 import { useWidgetConfig } from "../contexts/widget-config";
 import { clsx } from "clsx";
@@ -20,6 +20,8 @@ import { cn } from "../utils/cn";
 import { useShadowHost } from "../contexts/shadow-host";
 import { ExpandButton } from "../components/ExpandButton";
 import { useNavigationResumeLifecycle } from "../utils/useNavigationResumeLifecycle";
+import { useSessionConfig } from "../contexts/session-config";
+import { rememberMinimized, wasMinimized } from "../utils/minimizedWidget";
 
 const HORIZONTAL = {
   left: "items-start",
@@ -51,13 +53,21 @@ export const Wrapper = memo(function Wrapper() {
   const config = useWidgetConfig();
   const { error, isDisconnected, hasStoredSession, pendingNavigationResume } =
     useConversation();
-  // A stored persistent session means the visitor left mid-conversation, so
-  // reopen the chat on load instead of making them click the trigger again.
-  // A call a navigation interrupted reopens so its resume prompt is visible.
+  const sessionConfig = useSessionConfig();
+  // Reopen a conversation the visitor left mid-way, unless they minimized it
   const expanded = useSignal(
-    config.peek().default_expanded ||
+    (config.peek().default_expanded ||
       hasStoredSession.peek() ||
-      !!pendingNavigationResume.peek()
+      !!pendingNavigationResume.peek()) &&
+      !wasMinimized(sessionConfig.peek())
+  );
+  // subscribe runs synchronously, so a reload right after minimizing still sees it
+  useEffect(
+    () =>
+      expanded.subscribe(open =>
+        rememberMinimized(sessionConfig.peek(), !open)
+      ),
+    [expanded, sessionConfig]
   );
   useNavigationResumeLifecycle();
   const hidden = useSignal(false);
