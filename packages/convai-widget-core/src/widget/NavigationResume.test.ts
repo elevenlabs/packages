@@ -4,6 +4,7 @@ import {
   it,
   beforeAll,
   afterAll,
+  beforeEach,
   afterEach,
   expect,
   vi,
@@ -69,12 +70,15 @@ function navigateAway(mount: HTMLElement) {
 describe("Resuming a call after a navigation", () => {
   beforeAll(() => Worker.start({ quiet: true }));
   afterAll(() => Worker.stop());
-  afterEach(() => {
+  // On mobile the resumed call stays closed, see the mobile test below
+  beforeEach(() => page.viewport(1280, 800));
+  afterEach(async () => {
     for (const key of Object.keys(sessionStorage)) {
       if (key.startsWith(STORAGE_KEY_PREFIX)) sessionStorage.removeItem(key);
     }
     resetNavigationResumeMock();
     vi.restoreAllMocks();
+    await page.viewport(414, 896);
   });
 
   it("offers the call back on the next page and continues it", async () => {
@@ -119,6 +123,20 @@ describe("Resuming a call after a navigation", () => {
     await resumeButton().click();
 
     await expectContextualUpdate("Looking at womens boots");
+    expect(page.getByText("Looking at womens boots").all()).toHaveLength(0);
+  });
+
+  it("stays closed on mobile, where the call would cover the page", async () => {
+    await page.viewport(414, 896);
+    const firstMount = mountWidget();
+    await startCall();
+    await expect
+      .element(page.getByText("Looking at womens boots"))
+      .toBeInTheDocument();
+    navigateAway(firstMount);
+
+    mountWidget();
+    await expect.element(resumeButton()).toBeInTheDocument();
     expect(page.getByText("Looking at womens boots").all()).toHaveLength(0);
   });
 

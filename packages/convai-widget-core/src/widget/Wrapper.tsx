@@ -54,11 +54,13 @@ export const Wrapper = memo(function Wrapper() {
   const { error, isDisconnected, hasStoredSession, pendingNavigationResume } =
     useConversation();
   const sessionConfig = useSessionConfig();
-  // Reopen a conversation the visitor left mid-way, unless they minimized it
+  const { variant } = useWidgetSize();
+  // Reopen a conversation the visitor left mid-way, unless they minimized it or it would cover the page
+  const resumesOpen =
+    (hasStoredSession.peek() || !!pendingNavigationResume.peek()) &&
+    variant.peek() !== "fullscreen";
   const expanded = useSignal(
-    (config.peek().default_expanded ||
-      hasStoredSession.peek() ||
-      !!pendingNavigationResume.peek()) &&
+    (config.peek().default_expanded || resumesOpen) &&
       !wasMinimized(sessionConfig.peek())
   );
   // subscribe runs synchronously, so a reload right after minimizing still sees it
@@ -74,7 +76,6 @@ export const Wrapper = memo(function Wrapper() {
   const sawError = useSignal(false);
   const terms = useTerms();
   const { confirmationShown, cancelEnd } = useEndConfirmation();
-  const { variant } = useWidgetSize();
   const expandable = useComputed(
     () => config.value.transcript_enabled || config.value.text_input_enabled
   );
