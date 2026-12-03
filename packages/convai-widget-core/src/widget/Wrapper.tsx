@@ -54,11 +54,11 @@ export const Wrapper = memo(function Wrapper() {
   const { error, isDisconnected, hasStoredSession, pendingNavigationResume } =
     useConversation();
   const sessionConfig = useSessionConfig();
-  const { variant } = useWidgetSize();
+  const { variant, isMobile } = useWidgetSize();
+  const resumesConversation =
+    hasStoredSession.peek() || !!pendingNavigationResume.peek();
   // Reopen a conversation the visitor left mid-way, unless they minimized it or it would cover the page
-  const resumesOpen =
-    (hasStoredSession.peek() || !!pendingNavigationResume.peek()) &&
-    variant.peek() !== "fullscreen";
+  const resumesOpen = resumesConversation && variant.peek() !== "fullscreen";
   const expanded = useSignal(
     (config.peek().default_expanded || resumesOpen) &&
       !wasMinimized(sessionConfig.peek())
@@ -75,7 +75,13 @@ export const Wrapper = memo(function Wrapper() {
     });
   }, [expanded, sessionConfig]);
   useNavigationResumeLifecycle();
-  const hidden = useSignal(false);
+  const startCollapsed = config.peek().start_collapsed;
+  // A conversation in progress keeps its launcher in view
+  const hidden = useSignal(
+    (startCollapsed === "always" ||
+      (startCollapsed === "mobile" && isMobile.peek())) &&
+      !resumesConversation
+  );
   const sawError = useSignal(false);
   const terms = useTerms();
   const { confirmationShown, cancelEnd } = useEndConfirmation();

@@ -11,6 +11,9 @@ import {
   Layout,
   Layouts,
   parseLayout,
+  parseStartCollapsed,
+  StartCollapsed,
+  StartCollapsedOptions,
 } from "./types/config";
 
 export function usePlaygroundSettings() {
@@ -23,6 +26,7 @@ export function usePlaygroundSettings() {
   const [textOnly, setTextOnly] = useState(false);
   const [alwaysExpanded, setAlwaysExpanded] = useState(false);
   const [dismissible, setDismissible] = useState(false);
+  const [startCollapsed, setStartCollapsed] = useState<StartCollapsed>("never");
   const [endConfirmation, setEndConfirmation] = useState(false);
   const [showAgentStatus, setShowAgentStatus] = useState(false);
   const [showResizeButton, setShowResizeButton] = useState(true);
@@ -76,6 +80,8 @@ export function usePlaygroundSettings() {
     setAllowEvents,
     dismissible,
     setDismissible,
+    startCollapsed,
+    setStartCollapsed,
     endConfirmation,
     setEndConfirmation,
     showAgentStatus,
@@ -190,6 +196,21 @@ export function PlaygroundSettingsPanel({
           onChange={e => state.setDismissible(e.currentTarget.checked)}
         />{" "}
         Dismissible
+      </label>
+      <label>
+        Start collapsed{" "}
+        <select
+          value={state.startCollapsed}
+          onChange={e =>
+            state.setStartCollapsed(parseStartCollapsed(e.currentTarget.value))
+          }
+        >
+          {StartCollapsedOptions.map(option => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </select>
       </label>
       <label>
         <input

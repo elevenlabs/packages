@@ -10,6 +10,7 @@ import { createContext } from "preact/compat";
 import {
   DefaultStyles,
   parseDefaultSize,
+  parseStartCollapsed,
   parseLayout,
   parsePlacement,
   parseVariant,
@@ -135,6 +136,7 @@ export function WidgetConfigProvider({ children }: WidgetConfigProviderProps) {
   const defaultExpanded = useAttribute("default-expanded");
   const alwaysExpanded = useAttribute("always-expanded");
   const dismissible = useAttribute("dismissible");
+  const startCollapsed = useAttribute("start-collapsed");
   const stripAudioTags = useAttribute("strip-audio-tags");
   const overrideTextOnly = useAttribute("override-text-only");
   const useRtc = useAttribute("use-rtc");
@@ -242,6 +244,13 @@ export function WidgetConfigProvider({ children }: WidgetConfigProviderProps) {
       always_expanded: isPage || patchedAlwaysExpanded,
       default_expanded: patchedDefaultExpanded,
       dismissible: !isPage && patchedDismissible,
+      // Collapsed is the dismissed state, so it needs dismissible
+      start_collapsed:
+        !isPage && patchedDismissible
+          ? parseStartCollapsed(
+              startCollapsed.value ?? fetchedConfig.value.start_collapsed
+            )
+          : "never",
       strip_audio_tags: patchedStripAudioTags,
       use_rtc: patchedUseRtc,
       show_agent_status: patchedShowAgentStatus,
