@@ -341,6 +341,38 @@ describe("Resuming a call after a navigation", () => {
     expect(receivedContextualUpdates()).toHaveLength(0);
   });
 
+  it("opens a long call in the side panel at its latest message", async () => {
+    await page.viewport(1280, 800);
+    const record: NavigationResumeRecord = {
+      recordedAt: Date.now(),
+      turns: Array.from({ length: 30 }, (_, i) => ({
+        type: "message",
+        role: i % 2 ? "agent" : "user",
+        message: `Message number ${i}`,
+      })),
+      micMuted: false,
+    };
+    sessionStorage.setItem(
+      STORAGE_KEY_PREFIX + "navigation_resume",
+      JSON.stringify(record)
+    );
+
+    mountWidget("navigation_resume", {
+      "persistent-session": "true",
+      layout: "side-panel",
+    });
+
+    const latest = page.getByText("Message number 29");
+    await expect.element(latest).toBeInTheDocument();
+    const container = latest.element().closest(".overflow-y-auto")!;
+    await expect
+      .poll(
+        () =>
+          container.scrollHeight - container.scrollTop - container.clientHeight
+      )
+      .toBeLessThanOrEqual(16);
+  });
+
   it("continues the conversation when the offer is answered by typing", async () => {
     const firstMount = mountWidget("navigation_resume_greeting");
     await startCall();
