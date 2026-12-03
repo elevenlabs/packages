@@ -1,13 +1,19 @@
 import { memo, useEffect } from "preact/compat";
 import { useComputed, useSignal, useSignalEffect } from "@preact/signals";
-import { useWidgetConfig } from "../contexts/widget-config";
+import {
+  useTriggerEntryPoints,
+  useWidgetConfig,
+} from "../contexts/widget-config";
 import { clsx } from "clsx";
 import { Root } from "../contexts/root-portal";
 import { Sheet } from "./Sheet";
 import { PageLayout } from "./PageLayout";
 import { Trigger } from "./Trigger";
 import { Placement } from "../types/config";
-import { useConversation } from "../contexts/conversation";
+import {
+  useConversation,
+  useRequestTermsForNewConversation,
+} from "../contexts/conversation";
 import { InOutTransition } from "../components/InOutTransition";
 import { useTerms } from "../contexts/terms";
 import { TermsModal } from "./TermsModal";
@@ -21,6 +27,7 @@ import { useShadowHost } from "../contexts/shadow-host";
 import { ExpandButton } from "../components/ExpandButton";
 import { useNavigationResumeLifecycle } from "../utils/useNavigationResumeLifecycle";
 import { useSessionConfig } from "../contexts/session-config";
+import { useSheetContent } from "../contexts/sheet-content";
 import { rememberMinimized, wasMinimized } from "../utils/minimizedWidget";
 
 const HORIZONTAL = {
@@ -84,6 +91,9 @@ export const Wrapper = memo(function Wrapper() {
   );
   const sawError = useSignal(false);
   const terms = useTerms();
+  const requestTerms = useRequestTermsForNewConversation();
+  const { showCall, showMessage } = useTriggerEntryPoints();
+  const { pendingInputFocus } = useSheetContent();
   const { confirmationShown, cancelEnd } = useEndConfirmation();
   const expandable = useComputed(
     () => config.value.transcript_enabled || config.value.text_input_enabled
@@ -134,6 +144,15 @@ export const Wrapper = memo(function Wrapper() {
   useSignalEffect(() => {
     if (!expanded.value) {
       cancelEnd();
+    }
+  });
+
+  // A chat opened straight from the logo closes back to it
+  const closesToLogo = useSignal(false);
+  useSignalEffect(() => {
+    if (!expanded.value && closesToLogo.peek()) {
+      closesToLogo.value = false;
+      hidden.value = true;
     }
   });
 
@@ -216,8 +235,21 @@ export const Wrapper = memo(function Wrapper() {
     hidden.value = true;
   };
 
-  const handleExpand = () => {
+  // With chat as the only choice, the logo skips the launcher
+  const handleExpand = async () => {
     hidden.value = false;
+    if (!showMessage.peek() || showCall.peek()) {
+      return;
+    }
+    try {
+      await requestTerms();
+    } catch {
+      hidden.value = true;
+      return;
+    }
+    pendingInputFocus.value = true;
+    expanded.value = true;
+    closesToLogo.value = true;
   };
 
   // A page or open panel stays in place behind its dialogs
@@ -238,8 +270,7 @@ export const Wrapper = memo(function Wrapper() {
   // Only show dismiss button if dismissible is enabled AND call is not active
   const showDismiss = useComputed(() => config.value.dismissible && isDisconnected.value);
 
-  // Show expand button when widget is hidden and dismissible is enabled
-  const showExpandButton = useComputed(() => config.value.dismissible && hidden.value);
+  const showExpandButton = useComputed(() => hidden.value);
 
   return (
     <>

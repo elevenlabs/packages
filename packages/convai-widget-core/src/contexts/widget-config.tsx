@@ -244,13 +244,11 @@ export function WidgetConfigProvider({ children }: WidgetConfigProviderProps) {
       always_expanded: isPage || patchedAlwaysExpanded,
       default_expanded: patchedDefaultExpanded,
       dismissible: !isPage && patchedDismissible,
-      // Collapsed is the dismissed state, so it needs dismissible
-      start_collapsed:
-        !isPage && patchedDismissible
-          ? parseStartCollapsed(
-              startCollapsed.value ?? fetchedConfig.value.start_collapsed
-            )
-          : "never",
+      start_collapsed: isPage
+        ? "never"
+        : parseStartCollapsed(
+            startCollapsed.value ?? fetchedConfig.value.start_collapsed
+          ),
       strip_audio_tags: patchedStripAudioTags,
       use_rtc: patchedUseRtc,
       show_agent_status: patchedShowAgentStatus,

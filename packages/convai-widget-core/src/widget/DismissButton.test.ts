@@ -138,11 +138,7 @@ describe("Dismiss Button", () => {
     afterEach(() => page.viewport(414, 896));
 
     it("shows only the logo on mobile until it's tapped", async () => {
-      setupWebComponent({
-        "agent-id": "basic",
-        dismissible: "true",
-        "start-collapsed": "mobile",
-      });
+      setupWebComponent({ "agent-id": "basic", "start-collapsed": "mobile" });
 
       await page.getByRole("button", { name: "Open chat" }).click();
       await expect
@@ -157,7 +153,6 @@ describe("Dismiss Button", () => {
       await page.viewport(1280, 800);
       setupWebComponent({
         "agent-id": "basic",
-        dismissible: "true",
         "start-collapsed": startCollapsed,
       });
 
@@ -166,11 +161,33 @@ describe("Dismiss Button", () => {
         .toBeVisible();
     });
 
-    it("needs dismissible to collapse", async () => {
+    it("collapses without dismissible", async () => {
       setupWebComponent({ "agent-id": "basic", "start-collapsed": "always" });
 
+      await page.getByRole("button", { name: "Open chat" }).click();
       await expect
         .element(page.getByRole("button", { name: "Start a call" }))
+        .toBeVisible();
+    });
+
+    it("opens a chat-only agent's chat from the logo and closes back to it", async () => {
+      setupWebComponent({
+        "agent-id": "basic",
+        "start-collapsed": "always",
+        "override-text-only": "true",
+        "text-input": "true",
+        transcript: "true",
+      });
+
+      await page.getByRole("button", { name: "Open chat" }).click();
+      await page.getByRole("button", { name: "Accept" }).click();
+      await expect
+        .element(page.getByRole("textbox", { name: "Text message input" }))
+        .toBeVisible();
+
+      await page.getByRole("button", { name: "Collapse" }).first().click();
+      await expect
+        .element(page.getByRole("button", { name: "Open chat" }))
         .toBeVisible();
     });
   });
