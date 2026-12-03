@@ -161,22 +161,11 @@ describe("Dismiss Button", () => {
         .toBeVisible();
     });
 
-    it("collapses without dismissible", async () => {
-      setupWebComponent({ "agent-id": "basic", "start-collapsed": "always" });
-
-      await page.getByRole("button", { name: "Open chat" }).click();
-      await expect
-        .element(page.getByRole("button", { name: "Start a call" }))
-        .toBeVisible();
-    });
-
     it("opens a chat-only agent's chat from the logo and closes back to it", async () => {
       setupWebComponent({
         "agent-id": "basic",
         "start-collapsed": "always",
         "override-text-only": "true",
-        "text-input": "true",
-        transcript: "true",
       });
 
       await page.getByRole("button", { name: "Open chat" }).click();

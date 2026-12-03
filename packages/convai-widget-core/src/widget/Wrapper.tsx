@@ -96,8 +96,11 @@ export const Wrapper = memo(function Wrapper() {
   );
   // A chat opened straight from the logo closes back to it
   const chatFromLogo = useSignal(false);
+  const chatClosedToLogo = useComputed(
+    () => chatFromLogo.value && !expanded.value
+  );
   const collapsed = useComputed(
-    () => hidden.value || (chatFromLogo.value && !expanded.value)
+    () => hidden.value || chatClosedToLogo.value
   );
   const sawError = useSignal(false);
   const terms = useTerms();
@@ -238,8 +241,9 @@ export const Wrapper = memo(function Wrapper() {
 
   // With chat as the only choice, the logo skips the launcher
   const handleExpand = async () => {
-    chatFromLogo.value = showMessage.peek() && !showCall.peek();
-    if (!chatFromLogo.peek()) {
+    const chatOnly = showMessage.peek() && !showCall.peek();
+    chatFromLogo.value = chatOnly;
+    if (!chatOnly) {
       hidden.value = false;
       return;
     }
@@ -262,7 +266,7 @@ export const Wrapper = memo(function Wrapper() {
       (isPage.value || panelOpen.value || isConversation.value) &&
       !collapsed.value
   );
-  // Terms can only be asked for while hidden by tapping the logo
+  // The logo asks for terms while the widget is collapsed
   const showTerms = useComputed(() => isTerms.value);
   const showError = useComputed(() => isError.value && !collapsed.value);
   const showEndConfirmation = useComputed(
@@ -300,8 +304,8 @@ export const Wrapper = memo(function Wrapper() {
                   onClose={handleClose}
                 />
               )}
-              {/* The open panel covers the trigger, and a chat closing to the logo drops it before it fades */}
-              {!panelOpen.value && !(chatFromLogo.value && !expanded.value) && (
+              {/* The open panel covers the trigger, and a chat closing to the logo drops it at once */}
+              {!panelOpen.value && !chatClosedToLogo.value && (
                 <Trigger
                   expandable={expandable.value}
                   expanded={expanded}
