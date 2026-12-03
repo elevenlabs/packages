@@ -161,6 +161,26 @@ describe("Dismiss Button", () => {
         .toBeVisible();
     });
 
+    it("opens on an expand event", async () => {
+      setupWebComponent({
+        "agent-id": "basic",
+        "start-collapsed": "always",
+        "text-input": "true",
+      });
+      await expect
+        .element(page.getByRole("button", { name: "Open chat" }))
+        .toBeVisible();
+
+      document.dispatchEvent(
+        new CustomEvent("elevenlabs-agent:expand", {
+          detail: { action: "expand" },
+        })
+      );
+      await expect
+        .element(page.getByRole("textbox", { name: "Text message input" }))
+        .toBeVisible();
+    });
+
     it("opens a chat-only agent's chat from the logo and closes back to it", async () => {
       setupWebComponent({
         "agent-id": "basic",

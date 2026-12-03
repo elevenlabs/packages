@@ -168,12 +168,15 @@ export const Wrapper = memo(function Wrapper() {
       }
 
       event.detail._convaiEventHandled = true;
+      // Opening also reveals a collapsed widget
       if (event.detail.action === "expand") {
         expanded.value = true;
+        hidden.value = false;
       } else if (event.detail.action === "collapse") {
         expanded.value = false;
       } else if (event.detail.action === "toggle") {
         expanded.value = !expanded.value;
+        if (expanded.value) hidden.value = false;
       }
     }) as EventListener;
 
