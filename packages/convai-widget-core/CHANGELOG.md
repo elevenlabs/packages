@@ -1,5 +1,13 @@
 # @elevenlabs/convai-widget-core
 
+## 0.29.1
+
+### Patch Changes
+
+- 25f5f0c: Stop iOS Safari from zooming in when the message or feedback input is focused, and keep the fullscreen mobile sheet on screen while the keyboard is open.
+- f40f989: Scroll the transcript to the latest message when a call resumes after a page reload. It used to stay scrolled to the top.
+- b293341: Keep the chat minimized after a page reload when the visitor minimized it, and on mobile, don't reopen a chat or call in progress fullscreen over the page. An interrupted call is offered back from the launcher instead.
+
 ## 0.29.0
 
 ### Minor Changes
