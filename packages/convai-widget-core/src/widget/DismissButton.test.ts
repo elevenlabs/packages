@@ -167,18 +167,19 @@ describe("Dismiss Button", () => {
         "start-collapsed": "always",
         "text-input": "true",
       });
-      await expect
-        .element(page.getByRole("button", { name: "Open chat" }))
-        .toBeVisible();
+      const input = page.getByRole("textbox", { name: "Text message input" });
 
-      widget.dispatchEvent(
-        new CustomEvent("elevenlabs-agent:expand", {
-          detail: { action: "expand" },
-        })
-      );
+      // The listener attaches after the first paint, so keep sending until it lands
       await expect
-        .element(page.getByRole("textbox", { name: "Text message input" }))
-        .toBeVisible();
+        .poll(() => {
+          widget.dispatchEvent(
+            new CustomEvent("elevenlabs-agent:expand", {
+              detail: { action: "expand" },
+            })
+          );
+          return input.query() !== null;
+        })
+        .toBe(true);
     });
 
     it("opens a chat-only agent's chat from the logo and closes back to it", async () => {

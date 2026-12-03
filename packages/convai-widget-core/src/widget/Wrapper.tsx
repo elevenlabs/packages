@@ -94,7 +94,7 @@ export const Wrapper = memo(function Wrapper() {
       (startCollapsed === "mobile" && isMobile.peek())) &&
       !resumesConversation
   );
-  // A chat opened straight from the logo closes back to it
+  // A chat opened straight from the logo closes back to it, keeping the sheet mounted
   const chatFromLogo = useSignal(false);
   const chatClosedToLogo = useComputed(
     () => chatFromLogo.value && !expanded.value
@@ -126,7 +126,7 @@ export const Wrapper = memo(function Wrapper() {
     () => config.value.always_expanded || (expandable.value && expanded.value)
   );
   const panelOpen = useComputed(
-    () => variant.value === "panel" && sheetVisible.value && !collapsed.value
+    () => variant.value === "panel" && sheetVisible.value && !hidden.value
   );
   const dialogClassName = useComputed(() =>
     panelOpen.value
@@ -266,14 +266,13 @@ export const Wrapper = memo(function Wrapper() {
   // A page or open panel stays in place behind its dialogs
   const showConversation = useComputed(
     () =>
-      (isPage.value || panelOpen.value || isConversation.value) &&
-      !collapsed.value
+      (isPage.value || panelOpen.value || isConversation.value) && !hidden.value
   );
   // The logo asks for terms while the widget is collapsed
   const showTerms = useComputed(() => isTerms.value);
-  const showError = useComputed(() => isError.value && !collapsed.value);
+  const showError = useComputed(() => isError.value && !hidden.value);
   const showEndConfirmation = useComputed(
-    () => isEndConfirmation.value && !collapsed.value
+    () => isEndConfirmation.value && !hidden.value
   );
   // A page or open panel places it inside itself
   const showPoweredBy = useComputed(
