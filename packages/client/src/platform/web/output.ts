@@ -24,6 +24,13 @@ type WorkletMessage =
   | { type: "chunk_start"; chunkId: number }
   | ResamplerMessage;
 
+/**
+ * How long the agent's voice takes to fade out when the user interrupts it.
+ * Long enough not to click, short enough that the agent stops talking over the
+ * user.
+ */
+const INTERRUPT_FADE_MS = 150;
+
 function maybePrimeIosPlayback({
   sampleRate,
   format,
@@ -263,7 +270,7 @@ export class MediaDeviceOutput
     this.worklet.port.postMessage({ type: "buffer", buffer: chunk, chunkId });
   }
 
-  public interrupt(resetDuration = 2000): void {
+  public interrupt(resetDuration = INTERRUPT_FADE_MS): void {
     this.interrupted = true;
 
     // Clear any existing timeout
@@ -275,16 +282,28 @@ export class MediaDeviceOutput
     // Send interrupt message to worklet to flush queued buffers
     this.worklet.port.postMessage({ type: "interrupt" });
 
-    // Fade out audio gain
+    // Fade out from the current volume, starting now. A ramp starts at the
+    // previous automation event, usually the volume set by the last
+    // playAudio() call. Audio arrives ahead of playback, so without this
+    // anchor most of the fade could already be in the past and the voice
+    // would cut out at once. Read the volume before cancelling: some browsers
+    // compute it from the schedule, and a second interrupt during the fade
+    // would otherwise jump back to full volume.
+    const now = this.context.currentTime;
+    const currentGain = this.gain.gain.value;
+    this.gain.gain.cancelScheduledValues(now);
+    this.gain.gain.setValueAtTime(currentGain, now);
     this.gain.gain.exponentialRampToValueAtTime(
       0.0001,
-      this.context.currentTime + resetDuration / 1000
+      now + resetDuration / 1000
     );
 
-    // After fade completes, restore volume and accept new audio
+    // After the fade completes, flush the queued audio and accept new audio.
+    // Keep the gain down: the worklet keeps playing the old queue until the
+    // flush message arrives, so restoring the volume here could let a few ms
+    // of it through at full volume. playAudio() restores the volume.
     this.interruptTimeout = setTimeout(() => {
       this.interrupted = false;
-      this.gain.gain.value = this.volume;
       this.worklet.port.postMessage({ type: "clearInterrupted" });
       this.interruptTimeout = null;
     }, resetDuration);
