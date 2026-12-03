@@ -1,5 +1,5 @@
 import { Signal } from "@preact/signals";
-import { useCallback, useEffect, useRef } from "preact/compat";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "preact/compat";
 
 const SCROLL_PIN_PADDING = 16;
 const GESTURE_WINDOW_MS = 300;
@@ -94,12 +94,17 @@ export function useStickToBottom({
     };
   }, [handleWheel, handleTouchStart, handleTouchMove]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     firstRender.current = false;
 
     const content = contentRef.current;
     const container = scrollContainer.current;
     if (!content || !container) return;
+
+    // A transcript that mounts full, like a call resumed after a reload
+    if (scrollPinned.peek()) {
+      container.scrollTop = container.scrollHeight;
+    }
 
     // Track initial height to detect first message vs initial render
     let lastHeight = content.getBoundingClientRect().height;
