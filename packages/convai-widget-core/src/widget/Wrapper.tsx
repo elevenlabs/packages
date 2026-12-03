@@ -63,9 +63,8 @@ export const Wrapper = memo(function Wrapper() {
     (config.peek().default_expanded || resumesOpen) &&
       !wasMinimized(sessionConfig.peek())
   );
-  // subscribe runs synchronously, so a reload right after minimizing still sees it
+  // Saves the visitor's own opens and closes, synchronously so a quick reload sees them
   useEffect(() => {
-    // The first call is the state on load, which the visitor didn't choose
     let initial = true;
     return expanded.subscribe(open => {
       if (initial) {

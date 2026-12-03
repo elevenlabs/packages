@@ -6,6 +6,8 @@ import {
 import {
   useCallButtonDisabled,
   useConversation,
+  useLauncherIdle,
+  useRequestTermsForNewConversation,
 } from "../contexts/conversation";
 import { useTextContents } from "../contexts/text-contents";
 import { useTerms } from "../contexts/terms";
@@ -35,9 +37,8 @@ export function ExpandableTriggerActions({
   const variant = config.value.variant;
   const isTiny = variant === "tiny";
   const {
-    isDisconnected,
+    status,
     startSession,
-    hasStoredSession,
     pendingNavigationResume,
     continueNavigationCall,
   } = useConversation();
@@ -45,6 +46,8 @@ export function ExpandableTriggerActions({
   const text = useTextContents();
   const terms = useTerms();
   const { pendingInputFocus } = useSheetContent();
+  const launcherIdle = useLauncherIdle();
+  const requestTerms = useRequestTermsForNewConversation();
 
   const toggleExpanded = useCallback(() => {
     expanded.value = !expanded.value;
@@ -74,13 +77,10 @@ export function ExpandableTriggerActions({
   const handleMessage = useCallback(
     async (e: TargetedEvent<HTMLElement>) => {
       e.stopPropagation();
-      // A waiting conversation was started behind the terms
-      if (!hasStoredSession.peek() && !pendingNavigationResume.peek()) {
-        await terms.requestTerms();
-      }
+      await requestTerms();
       openSheet({ focusInput: true });
     },
-    [terms, openSheet, hasStoredSession, pendingNavigationResume]
+    [requestTerms, openSheet]
   );
 
   // Continues a call a navigation interrupted without reopening the sheet
@@ -92,10 +92,15 @@ export function ExpandableTriggerActions({
     [continueNavigationCall]
   );
 
-  const collapsedDisconnected = !expanded.value && isDisconnected.value;
+  const collapsedDisconnected = !expanded.value && launcherIdle.value;
   const offersResume = !!pendingNavigationResume.value;
-  const callLabel = offersResume ? text.resume_call : text.start_call;
-  const collapsedConnected = !expanded.value && !isDisconnected.value;
+  const callLabel =
+    status.value === "connecting"
+      ? text.connecting_status
+      : offersResume
+        ? text.resume_call
+        : text.start_call;
+  const collapsedConnected = !expanded.value && !launcherIdle.value;
   const showTriggerLanguageSelector =
     collapsedDisconnected &&
     (config.value.show_language_selector_on_trigger ?? true);
@@ -162,8 +167,8 @@ export function ExpandableTriggerActions({
 
       {/* Collapse/expand affordance for the connected or expanded states. */}
       <SizeTransition
-        grow={isDisconnected.value}
-        visible={expanded.value || !isDisconnected.value}
+        grow={launcherIdle.value}
+        visible={expanded.value || !launcherIdle.value}
         className="p-1"
       >
         <Button
@@ -176,7 +181,7 @@ export function ExpandableTriggerActions({
           icon="chevron-up"
           aria-label={expanded.value ? text.collapse : text.expand}
           onClick={
-            !expanded.value && !isDisconnected.value
+            !expanded.value && !launcherIdle.value
               ? toggleExpanded
               : undefined
           }

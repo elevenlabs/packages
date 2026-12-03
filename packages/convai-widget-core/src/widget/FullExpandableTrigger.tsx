@@ -1,4 +1,4 @@
-import { useConversation } from "../contexts/conversation";
+import { useLauncherIdle } from "../contexts/conversation";
 import { useTextContents } from "../contexts/text-contents";
 import { clsx } from "clsx";
 import { SizeTransition } from "../components/SizeTransition";
@@ -16,14 +16,14 @@ export function FullExpandableTrigger({
   onDismiss,
   ...rest
 }: FullExpandableTriggerProps) {
-  const { isDisconnected } = useConversation();
+  const launcherIdle = useLauncherIdle();
   const text = useTextContents();
 
   return (
     <div
       className={clsx(
         "transition-[border-radius] flex flex-col p-2",
-        !expanded.value && isDisconnected.value
+        !expanded.value && launcherIdle.value
           ? "rounded-sheet"
           : "rounded-compact-sheet",
         className
@@ -31,7 +31,7 @@ export function FullExpandableTrigger({
       {...rest}
     >
       <SizeTransition
-        visible={!expanded.value && isDisconnected.value}
+        visible={!expanded.value && launcherIdle.value}
         keepMounted
         className="p-1 w-full"
       >
