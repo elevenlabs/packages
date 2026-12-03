@@ -1,4 +1,4 @@
-import { memo } from "preact/compat";
+import { memo, useEffect } from "preact/compat";
 import { useComputed, useSignal, useSignalEffect } from "@preact/signals";
 import { useWidgetConfig } from "../contexts/widget-config";
 import { clsx } from "clsx";
@@ -20,6 +20,8 @@ import { cn } from "../utils/cn";
 import { useShadowHost } from "../contexts/shadow-host";
 import { ExpandButton } from "../components/ExpandButton";
 import { useNavigationResumeLifecycle } from "../utils/useNavigationResumeLifecycle";
+import { useSessionConfig } from "../contexts/session-config";
+import { rememberMinimized, wasMinimized } from "../utils/minimizedWidget";
 
 const HORIZONTAL = {
   left: "items-start",
@@ -51,20 +53,32 @@ export const Wrapper = memo(function Wrapper() {
   const config = useWidgetConfig();
   const { error, isDisconnected, hasStoredSession, pendingNavigationResume } =
     useConversation();
-  // A stored persistent session means the visitor left mid-conversation, so
-  // reopen the chat on load instead of making them click the trigger again.
-  // A call a navigation interrupted reopens so its resume prompt is visible.
+  const sessionConfig = useSessionConfig();
+  const { variant } = useWidgetSize();
+  // Reopen a conversation the visitor left mid-way, unless they minimized it or it would cover the page
+  const resumesOpen =
+    (hasStoredSession.peek() || !!pendingNavigationResume.peek()) &&
+    variant.peek() !== "fullscreen";
   const expanded = useSignal(
-    config.peek().default_expanded ||
-      hasStoredSession.peek() ||
-      !!pendingNavigationResume.peek()
+    (config.peek().default_expanded || resumesOpen) &&
+      !wasMinimized(sessionConfig.peek())
   );
+  // Saves the visitor's own opens and closes, synchronously so a quick reload sees them
+  useEffect(() => {
+    let initial = true;
+    return expanded.subscribe(open => {
+      if (initial) {
+        initial = false;
+        return;
+      }
+      rememberMinimized(sessionConfig.peek(), !open);
+    });
+  }, [expanded, sessionConfig]);
   useNavigationResumeLifecycle();
   const hidden = useSignal(false);
   const sawError = useSignal(false);
   const terms = useTerms();
   const { confirmationShown, cancelEnd } = useEndConfirmation();
-  const { variant } = useWidgetSize();
   const expandable = useComputed(
     () => config.value.transcript_enabled || config.value.text_input_enabled
   );

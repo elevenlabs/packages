@@ -14,7 +14,7 @@ import {
   useSignalEffect,
 } from "@preact/signals";
 import { ComponentChildren } from "preact";
-import { createContext, useMemo } from "preact/compat";
+import { createContext, useCallback, useMemo } from "preact/compat";
 import { useEffect, useRef } from "react";
 import { useSessionConfig } from "./session-config";
 import FingerprintJS from "@fingerprintjs/fingerprintjs";
@@ -452,6 +452,25 @@ export function ConversationProvider({ children }: ConversationProviderProps) {
 
 export function useConversation() {
   return useContextSafely(ConversationContext);
+}
+
+// A conversation waiting to resume was already started behind the terms
+export function useRequestTermsForNewConversation() {
+  const { hasStoredSession, pendingNavigationResume } = useConversation();
+  const terms = useTerms();
+  return useCallback(async () => {
+    if (!hasStoredSession.peek() && !pendingNavigationResume.peek()) {
+      await terms.requestTerms();
+    }
+  }, [terms, hasStoredSession, pendingNavigationResume]);
+}
+
+// Connecting blocks the page, so the launcher only resizes once the call is live
+export function useLauncherIdle() {
+  const { status } = useConversation();
+  return useComputed(
+    () => status.value === "disconnected" || status.value === "connecting"
+  );
 }
 
 export function useCallButtonDisabled() {

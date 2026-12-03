@@ -1,13 +1,15 @@
 import { Signal } from "@preact/signals";
 import { useWidgetConfig } from "../contexts/widget-config";
-import { useConversation } from "../contexts/conversation";
+import {
+  useConversation,
+  useRequestTermsForNewConversation,
+} from "../contexts/conversation";
 import { HTMLAttributes, useCallback } from "preact/compat";
 import { FullExpandableTrigger } from "./FullExpandableTrigger";
 import { CompactExpandableTrigger } from "./CompactExpandableTrigger";
 import { clsx } from "clsx";
 import { FullTrigger } from "./FullTrigger";
 import { CompactTrigger } from "./CompactTrigger";
-import { useTerms } from "../contexts/terms";
 
 export interface ExpandableProps extends HTMLAttributes<HTMLDivElement> {
   expanded: Signal<boolean>;
@@ -21,12 +23,12 @@ interface TriggerProps {
 
 export function Trigger({ expandable, expanded, onDismiss }: TriggerProps) {
   const variant = useWidgetConfig().value.variant;
-  const terms = useTerms();
   const { isDisconnected } = useConversation();
+  const requestTerms = useRequestTermsForNewConversation();
   const toggleExpanded = useCallback(async () => {
-    await terms.requestTerms();
+    await requestTerms();
     expanded.value = !expanded.peek();
-  }, [expanded]);
+  }, [expanded, requestTerms]);
 
   const isFull = variant === "full";
   if (expandable) {
