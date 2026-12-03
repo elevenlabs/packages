@@ -106,7 +106,13 @@
       /* Bleed to fill the entire viewport */
       margin: calc(-1 * var(--el-overlay-padding));
       width: calc(100% + 2 * var(--el-overlay-padding));
-      height: calc(100% + 2 * var(--el-overlay-padding));
+      /* Stays above the iOS keyboard */
+      top: var(--el-viewport-top, 0px);
+      height: var(
+        --el-viewport-height,
+        calc(100% + 2 * var(--el-overlay-padding))
+      );
+      transition-property: opacity, scale, transform, translate;
     }
   }
 

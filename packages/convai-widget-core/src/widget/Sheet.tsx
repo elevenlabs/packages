@@ -29,6 +29,7 @@ import { EndConfirmationDialog } from "./EndConfirmationDialog";
 import { usePersistentSessionLifecycle } from "../utils/usePersistentSessionLifecycle";
 import { useExpandForCarousels } from "../utils/useExpandForCarousels";
 import { PoweredBy } from "./PoweredBy";
+import { useVisualViewportFit } from "../utils/useVisualViewportFit";
 
 interface SheetProps {
   open: Signalish<boolean>;
@@ -69,6 +70,8 @@ export function Sheet({ open, onClose }: SheetProps) {
   const { currentContent, currentConfig } = useSheetContent();
   const { variant, showSpeechPane } = useWidgetSize();
   const { confirmationShown } = useEndConfirmation();
+  const isFullscreen = useComputed(() => variant.value === "fullscreen");
+  const fitToViewport = useVisualViewportFit(isFullscreen);
 
   const localFirstMessage = useComputed(() => {
     const raw = firstMessage.value;
@@ -174,6 +177,7 @@ export function Sheet({ open, onClose }: SheetProps) {
   return (
     <InOutTransition initial={false} active={open}>
       <div
+        ref={fitToViewport}
         data-variant={variant.value}
         data-muted={isMuted.value || undefined}
         data-side={isPanel ? panelSide : undefined}
