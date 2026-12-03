@@ -162,7 +162,7 @@ describe("Dismiss Button", () => {
     });
 
     it("opens on an expand event", async () => {
-      setupWebComponent({
+      const widget = setupWebComponent({
         "agent-id": "basic",
         "start-collapsed": "always",
         "text-input": "true",
@@ -171,7 +171,7 @@ describe("Dismiss Button", () => {
         .element(page.getByRole("button", { name: "Open chat" }))
         .toBeVisible();
 
-      document.dispatchEvent(
+      widget.dispatchEvent(
         new CustomEvent("elevenlabs-agent:expand", {
           detail: { action: "expand" },
         })
