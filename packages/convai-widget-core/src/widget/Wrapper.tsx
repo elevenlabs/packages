@@ -1,5 +1,10 @@
 import { memo, useEffect } from "preact/compat";
-import { useComputed, useSignal, useSignalEffect } from "@preact/signals";
+import {
+  batch,
+  useComputed,
+  useSignal,
+  useSignalEffect,
+} from "@preact/signals";
 import {
   useTriggerEntryPoints,
   useWidgetConfig,
@@ -89,6 +94,11 @@ export const Wrapper = memo(function Wrapper() {
       (startCollapsed === "mobile" && isMobile.peek())) &&
       !resumesConversation
   );
+  // A chat opened straight from the logo closes back to it
+  const chatFromLogo = useSignal(false);
+  const collapsed = useComputed(
+    () => hidden.value || (chatFromLogo.value && !expanded.value)
+  );
   const sawError = useSignal(false);
   const terms = useTerms();
   const requestTerms = useRequestTermsForNewConversation();
@@ -113,7 +123,7 @@ export const Wrapper = memo(function Wrapper() {
     () => config.value.always_expanded || (expandable.value && expanded.value)
   );
   const panelOpen = useComputed(
-    () => variant.value === "panel" && sheetVisible.value && !hidden.value
+    () => variant.value === "panel" && sheetVisible.value && !collapsed.value
   );
   const dialogClassName = useComputed(() =>
     panelOpen.value
@@ -144,15 +154,6 @@ export const Wrapper = memo(function Wrapper() {
   useSignalEffect(() => {
     if (!expanded.value) {
       cancelEnd();
-    }
-  });
-
-  // A chat opened straight from the logo closes back to it
-  const closesToLogo = useSignal(false);
-  useSignalEffect(() => {
-    if (!expanded.value && closesToLogo.peek()) {
-      closesToLogo.value = false;
-      hidden.value = true;
     }
   });
 
@@ -237,40 +238,47 @@ export const Wrapper = memo(function Wrapper() {
 
   // With chat as the only choice, the logo skips the launcher
   const handleExpand = async () => {
-    hidden.value = false;
-    if (!showMessage.peek() || showCall.peek()) {
+    chatFromLogo.value = showMessage.peek() && !showCall.peek();
+    if (!chatFromLogo.peek()) {
+      hidden.value = false;
       return;
     }
     try {
       await requestTerms();
     } catch {
-      hidden.value = true;
       return;
     }
-    pendingInputFocus.value = true;
-    expanded.value = true;
-    closesToLogo.value = true;
+    // Opens in one step, so the launcher never shows its entry points
+    batch(() => {
+      pendingInputFocus.value = true;
+      expanded.value = true;
+      hidden.value = false;
+    });
   };
 
   // A page or open panel stays in place behind its dialogs
   const showConversation = useComputed(
     () =>
-      (isPage.value || panelOpen.value || isConversation.value) && !hidden.value
+      (isPage.value || panelOpen.value || isConversation.value) &&
+      !collapsed.value
   );
-  const showTerms = useComputed(() => isTerms.value && !hidden.value);
-  const showError = useComputed(() => isError.value && !hidden.value);
+  // Terms can only be asked for while hidden by tapping the logo
+  const showTerms = useComputed(() => isTerms.value);
+  const showError = useComputed(() => isError.value && !collapsed.value);
   const showEndConfirmation = useComputed(
-    () => isEndConfirmation.value && !hidden.value
+    () => isEndConfirmation.value && !collapsed.value
   );
   // A page or open panel places it inside itself
   const showPoweredBy = useComputed(
-    () => !hidden.value && !isPage.value && !panelOpen.value
+    () => !collapsed.value && !isPage.value && !panelOpen.value
   );
 
   // Only show dismiss button if dismissible is enabled AND call is not active
   const showDismiss = useComputed(() => config.value.dismissible && isDisconnected.value);
 
-  const showExpandButton = useComputed(() => hidden.value);
+  const showExpandButton = useComputed(
+    () => collapsed.value && !isTerms.value
+  );
 
   return (
     <>
@@ -292,8 +300,8 @@ export const Wrapper = memo(function Wrapper() {
                   onClose={handleClose}
                 />
               )}
-              {/* The open panel covers the trigger */}
-              {!panelOpen.value && (
+              {/* The open panel covers the trigger, and a chat closing to the logo drops it before it fades */}
+              {!panelOpen.value && !(chatFromLogo.value && !expanded.value) && (
                 <Trigger
                   expandable={expandable.value}
                   expanded={expanded}
