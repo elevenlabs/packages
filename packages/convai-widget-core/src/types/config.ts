@@ -178,6 +178,7 @@ export const DefaultTextContents = {
 
   listening_status: "Listening",
   speaking_status: "Talk to interrupt",
+  muted_status: "Mic muted",
   connecting_status: "Connecting",
   reconnecting_status: "Reconnecting...",
   chatting_status: "Chatting with AI Agent",
