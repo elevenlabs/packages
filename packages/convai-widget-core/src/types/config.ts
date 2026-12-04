@@ -25,6 +25,15 @@ export function parseDefaultSize(size: string | undefined): DefaultSize {
     : DefaultSizes[0];
 }
 
+export const StartCollapsedOptions = ["never", "mobile", "always"] as const;
+export type StartCollapsed = (typeof StartCollapsedOptions)[number];
+
+export function parseStartCollapsed(value: string | undefined): StartCollapsed {
+  return StartCollapsedOptions.includes(value as StartCollapsed)
+    ? (value as StartCollapsed)
+    : StartCollapsedOptions[0];
+}
+
 export const Placements = [
   "top-left",
   "top",
@@ -75,6 +84,7 @@ export interface WidgetConfig {
   default_expanded: boolean;
   always_expanded: boolean;
   dismissible: boolean;
+  start_collapsed?: StartCollapsed;
   strip_audio_tags?: boolean;
   text_contents: Partial<TextContents>;
   styles?: Partial<Styles>;

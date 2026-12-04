@@ -393,6 +393,30 @@ describe("Persistent sessions", () => {
       .toBeInTheDocument();
   });
 
+  it("still closes cleanly in the background after closing to the logo on iOS", async () => {
+    pretendIosDevice();
+    setupWebComponent({
+      "agent-id": "persistent_session",
+      "persistent-session": "true",
+      "start-collapsed": "always",
+    });
+    const logo = page.getByRole("button", { name: "Open chat" });
+    await logo.click();
+    await sendMessage("Where is my parcel?");
+    const tokenBeforeHide = localStorage.getItem(STORAGE_KEY);
+
+    await page.getByRole("button", { name: "Collapse" }).first().click();
+    setVisibilityState("hidden");
+    await new Promise(resolve => setTimeout(resolve, 2500));
+    setVisibilityState("visible");
+
+    // Reopening resumes a cleanly closed session, which rotates the token
+    await logo.click();
+    await expect
+      .poll(() => localStorage.getItem(STORAGE_KEY), { timeout: 5000 })
+      .not.toBe(tokenBeforeHide);
+  });
+
   it("closes cleanly in the background and resumes in the foreground on iOS", async () => {
     pretendIosDevice();
     mountPersistentWidget();

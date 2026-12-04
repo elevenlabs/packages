@@ -1,13 +1,24 @@
 import { memo, useEffect } from "preact/compat";
-import { useComputed, useSignal, useSignalEffect } from "@preact/signals";
-import { useWidgetConfig } from "../contexts/widget-config";
+import {
+  batch,
+  useComputed,
+  useSignal,
+  useSignalEffect,
+} from "@preact/signals";
+import {
+  useTriggerEntryPoints,
+  useWidgetConfig,
+} from "../contexts/widget-config";
 import { clsx } from "clsx";
 import { Root } from "../contexts/root-portal";
 import { Sheet } from "./Sheet";
 import { PageLayout } from "./PageLayout";
 import { Trigger } from "./Trigger";
 import { Placement } from "../types/config";
-import { useConversation } from "../contexts/conversation";
+import {
+  useConversation,
+  useRequestTermsForNewConversation,
+} from "../contexts/conversation";
 import { InOutTransition } from "../components/InOutTransition";
 import { useTerms } from "../contexts/terms";
 import { TermsModal } from "./TermsModal";
@@ -21,6 +32,7 @@ import { useShadowHost } from "../contexts/shadow-host";
 import { ExpandButton } from "../components/ExpandButton";
 import { useNavigationResumeLifecycle } from "../utils/useNavigationResumeLifecycle";
 import { useSessionConfig } from "../contexts/session-config";
+import { useSheetContent } from "../contexts/sheet-content";
 import { rememberMinimized, wasMinimized } from "../utils/minimizedWidget";
 
 const HORIZONTAL = {
@@ -54,11 +66,11 @@ export const Wrapper = memo(function Wrapper() {
   const { error, isDisconnected, hasStoredSession, pendingNavigationResume } =
     useConversation();
   const sessionConfig = useSessionConfig();
-  const { variant } = useWidgetSize();
+  const { variant, isMobile } = useWidgetSize();
+  const resumesConversation =
+    hasStoredSession.peek() || !!pendingNavigationResume.peek();
   // Reopen a conversation the visitor left mid-way, unless they minimized it or it would cover the page
-  const resumesOpen =
-    (hasStoredSession.peek() || !!pendingNavigationResume.peek()) &&
-    variant.peek() !== "fullscreen";
+  const resumesOpen = resumesConversation && variant.peek() !== "fullscreen";
   const expanded = useSignal(
     (config.peek().default_expanded || resumesOpen) &&
       !wasMinimized(sessionConfig.peek())
@@ -75,9 +87,26 @@ export const Wrapper = memo(function Wrapper() {
     });
   }, [expanded, sessionConfig]);
   useNavigationResumeLifecycle();
-  const hidden = useSignal(false);
+  const startCollapsed = config.peek().start_collapsed;
+  // A conversation in progress keeps its launcher in view
+  const hidden = useSignal(
+    (startCollapsed === "always" ||
+      (startCollapsed === "mobile" && isMobile.peek())) &&
+      !resumesConversation
+  );
+  // A chat opened straight from the logo closes back to it, keeping the sheet mounted
+  const chatFromLogo = useSignal(false);
+  const chatClosedToLogo = useComputed(
+    () => chatFromLogo.value && !expanded.value
+  );
+  const collapsed = useComputed(
+    () => hidden.value || chatClosedToLogo.value
+  );
   const sawError = useSignal(false);
   const terms = useTerms();
+  const requestTerms = useRequestTermsForNewConversation();
+  const { showCall, showMessage } = useTriggerEntryPoints();
+  const { pendingInputFocus } = useSheetContent();
   const { confirmationShown, cancelEnd } = useEndConfirmation();
   const expandable = useComputed(
     () => config.value.transcript_enabled || config.value.text_input_enabled
@@ -139,12 +168,15 @@ export const Wrapper = memo(function Wrapper() {
       }
 
       event.detail._convaiEventHandled = true;
+      // Opening also reveals a collapsed widget
       if (event.detail.action === "expand") {
         expanded.value = true;
+        hidden.value = false;
       } else if (event.detail.action === "collapse") {
         expanded.value = false;
       } else if (event.detail.action === "toggle") {
         expanded.value = !expanded.value;
+        if (expanded.value) hidden.value = false;
       }
     }) as EventListener;
 
@@ -210,8 +242,25 @@ export const Wrapper = memo(function Wrapper() {
     hidden.value = true;
   };
 
-  const handleExpand = () => {
-    hidden.value = false;
+  // With chat as the only choice, the logo skips the launcher
+  const handleExpand = async () => {
+    const chatOnly = showMessage.peek() && !showCall.peek();
+    chatFromLogo.value = chatOnly;
+    if (!chatOnly) {
+      hidden.value = false;
+      return;
+    }
+    try {
+      await requestTerms();
+    } catch {
+      return;
+    }
+    // Opens in one step, so the launcher never shows its entry points
+    batch(() => {
+      pendingInputFocus.value = true;
+      expanded.value = true;
+      hidden.value = false;
+    });
   };
 
   // A page or open panel stays in place behind its dialogs
@@ -219,21 +268,23 @@ export const Wrapper = memo(function Wrapper() {
     () =>
       (isPage.value || panelOpen.value || isConversation.value) && !hidden.value
   );
-  const showTerms = useComputed(() => isTerms.value && !hidden.value);
+  // The logo asks for terms while the widget is collapsed
+  const showTerms = useComputed(() => isTerms.value);
   const showError = useComputed(() => isError.value && !hidden.value);
   const showEndConfirmation = useComputed(
     () => isEndConfirmation.value && !hidden.value
   );
   // A page or open panel places it inside itself
   const showPoweredBy = useComputed(
-    () => !hidden.value && !isPage.value && !panelOpen.value
+    () => !collapsed.value && !isPage.value && !panelOpen.value
   );
 
   // Only show dismiss button if dismissible is enabled AND call is not active
   const showDismiss = useComputed(() => config.value.dismissible && isDisconnected.value);
 
-  // Show expand button when widget is hidden and dismissible is enabled
-  const showExpandButton = useComputed(() => config.value.dismissible && hidden.value);
+  const showExpandButton = useComputed(
+    () => collapsed.value && !isTerms.value
+  );
 
   return (
     <>
@@ -255,8 +306,8 @@ export const Wrapper = memo(function Wrapper() {
                   onClose={handleClose}
                 />
               )}
-              {/* The open panel covers the trigger */}
-              {!panelOpen.value && (
+              {/* The open panel covers the trigger, and a chat closing to the logo drops it at once */}
+              {!panelOpen.value && !chatClosedToLogo.value && (
                 <Trigger
                   expandable={expandable.value}
                   expanded={expanded}
