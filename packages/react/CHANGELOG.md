@@ -1,5 +1,12 @@
 # @elevenlabs/react
 
+## 1.25.1
+
+### Patch Changes
+
+- Updated dependencies [384df64]
+  - @elevenlabs/client@1.39.1
+
 ## 1.25.0
 
 ### Minor Changes
