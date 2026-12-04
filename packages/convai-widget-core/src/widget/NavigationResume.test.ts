@@ -49,7 +49,7 @@ function storedRecord(
 }
 
 const resumeButton = () =>
-  page.getByRole("button", { name: "Resume talking?" });
+  page.getByRole("button", { name: "Resume call", exact: true });
 const callButton = () => page.getByRole("button", { name: "Start a call" });
 
 async function startCall() {
@@ -106,7 +106,7 @@ describe("Resuming a call after a navigation", () => {
     await expectContextualUpdate("Looking at womens boots");
   });
 
-  it("stays minimized and continues the call from the launcher", async () => {
+  it("stays minimized until the launcher continues the call", async () => {
     const firstMount = mountWidget();
     await startCall();
     await expect
@@ -120,10 +120,45 @@ describe("Resuming a call after a navigation", () => {
     navigateAway(firstMount);
 
     mountWidget();
+    await expect.element(resumeButton()).toBeInTheDocument();
+    expect(page.getByText("Looking at womens boots").all()).toHaveLength(0);
     await resumeButton().click();
 
     await expectContextualUpdate("Looking at womens boots");
-    expect(page.getByText("Looking at womens boots").all()).toHaveLength(0);
+    await expect
+      .element(page.getByText("Looking at womens boots"))
+      .toBeInTheDocument();
+  });
+
+  it("names the resume on a tiny launcher that fits a phone", async () => {
+    await page.viewport(320, 640);
+    const label = "Möchten Sie das Gespräch fortsetzen?";
+    const attributes = {
+      "persistent-session": "true",
+      variant: "tiny",
+      "text-contents": JSON.stringify({ resume_call: label }),
+    };
+    const firstMount = mountWidget("navigation_resume", attributes);
+    await startCall();
+    await expect
+      .element(page.getByText("Looking at womens boots"))
+      .toBeInTheDocument();
+    document.dispatchEvent(
+      new CustomEvent("elevenlabs-agent:expand", {
+        detail: { action: "collapse" },
+      })
+    );
+    navigateAway(firstMount);
+
+    mountWidget("navigation_resume", attributes);
+    await expect.element(page.getByText(label)).toBeVisible();
+    const launcher = page
+      .getByRole("button", { name: label })
+      .element()
+      .closest(".rounded-compact-sheet")!;
+    await expect
+      .poll(() => launcher.getBoundingClientRect().left)
+      .toBeGreaterThanOrEqual(0);
   });
 
   it("stays closed on mobile, where the call would cover the page", async () => {
