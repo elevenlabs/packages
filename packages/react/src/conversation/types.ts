@@ -48,6 +48,7 @@ export type HookCallbacks = Pick<
   | "onAudioAlignmentPlayback"
   | "onAgentSpeakerChange"
   | "onGuardrailTriggered"
+  | "onConversationEnded"
   | "onAgentTyping"
   | "onExternalAgentConnected"
   | "onExternalAgentDisconnected"

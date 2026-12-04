@@ -16,6 +16,7 @@ export type {
   CommittedTranscriptMessage,
   CommittedTranscriptWithTimestampsMessage,
   ContextUsageClientEvent,
+  ConversationEndedClientEvent,
   ConversationHistoryClientEvent,
   ConversationInitiationMetadataEvent,
   DiarizedTranscriptMessage,
