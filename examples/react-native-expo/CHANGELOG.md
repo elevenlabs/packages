@@ -1,5 +1,11 @@
 # elevenlabs-react-native-example
 
+## 1.1.50
+
+### Patch Changes
+
+- @elevenlabs/react-native@1.3.2
+
 ## 1.1.49
 
 ### Patch Changes
