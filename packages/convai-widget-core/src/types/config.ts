@@ -194,6 +194,14 @@ export const DefaultTextContents = {
   agent_ended_conversation: "The agent ended the conversation",
   conversation_id: "ID",
   error_occurred: "An error occurred",
+  microphone_blocked_title: "Microphone access is blocked",
+  microphone_blocked_description:
+    "Allow microphone access in your browser settings, then try again.",
+  microphone_not_found_title: "No microphone found",
+  microphone_not_found_description: "Connect a microphone, then try again.",
+  microphone_unavailable_title: "Can't access your microphone",
+  microphone_unavailable_description:
+    "Make sure no other app is using it, then try again.",
   queue_timed_out: "All agents are still busy. Please try again later.",
   copy_id: "Copy ID",
   initiate_feedback: "How was this conversation?",

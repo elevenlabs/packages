@@ -18,6 +18,7 @@ import {
   useWidgetConfig,
 } from "../contexts/widget-config";
 import { stripAudioTags } from "../utils/stripAudioTags";
+import { useConversationErrorText } from "../utils/conversationError";
 import { WidgetStreamdown } from "../markdown";
 import { isImageMimeType } from "./useFileUpload";
 import { ShimmeringText } from "../components/ShimmeringText";
@@ -263,16 +264,18 @@ function ErrorMessage({
 }) {
   const text = useTextContents();
   const { lastId } = useConversation();
+  const { title, description, showConversationId } =
+    useConversationErrorText(entry);
 
   return (
-    <div className="px-8 text-xs text-base-error text-center transition-opacity duration-200 data-hidden:opacity-0">
-      {text.error_occurred}
+    <div className="px-8 text-xs text-base-subtle text-center transition-opacity duration-200 data-hidden:opacity-0">
+      <span className="font-medium text-base-primary">{title}</span>
       <br />
-      {entry.message}
-      {lastId.value && (
+      {description}
+      {showConversationId && lastId.value && (
         <>
           <br />
-          <span className="text-base-subtle break-all">
+          <span className="break-all">
             {text.conversation_id}: {lastId.value}
           </span>
         </>
