@@ -10,7 +10,7 @@ describe("Voice level", () => {
   beforeAll(() => Worker.start({ quiet: true }));
   afterAll(() => Worker.stop());
 
-  it("should show mic level bars and switch to muted", async () => {
+  it("should show mic level bars and switch to muted and back", async () => {
     setupWebComponent({
       "agent-id": "basic",
       transcript: "true",
@@ -26,5 +26,12 @@ describe("Voice level", () => {
     const mutedPill = statusPill("Mic muted");
     expect(mutedPill.querySelector('slot[name="icon-mic-off"]')).not.toBeNull();
     expect(mutedPill.querySelectorAll("span")).toHaveLength(0);
+
+    // The label swaps back as fast as the bars, without the speaking delay
+    await page.getByRole("button", { name: "Mute microphone" }).first().click();
+    await expect
+      .element(page.getByText("Mic muted").first(), { timeout: 250 })
+      .not.toBeInTheDocument();
+    await expect.element(page.getByText("Listening").first()).toBeVisible();
   });
 });

@@ -74,10 +74,12 @@ export function StatusLabel({
   ...props
 }: StatusLabelProps) {
   const currentLabel = userCurrentLabel(compact);
+  const text = useTextContents();
   const [{ label }, setLabel] = useState(() => currentLabel.peek());
   useSignalEffect(() => {
     const next = currentLabel.value;
-    if (next.updateImmediately) {
+    // Only a pause in the agent's reply waits, so it doesn't flicker
+    if (next.updateImmediately || label !== text.speaking_status.peek()) {
       setLabel(next);
     } else {
       const timeout = setTimeout(() => {
