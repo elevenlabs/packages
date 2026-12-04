@@ -746,6 +746,150 @@ describe("elevenlabs-convai", () => {
     }
   );
 
+  it("should show the reason and conversation ID in the error dialog", async () => {
+    setupWebComponent({ "agent-id": "fail" });
+
+    await page.getByRole("button", { name: "Start a call" }).click();
+    await page.getByRole("button", { name: "Accept" }).click();
+
+    await expect
+      .element(page.getByText("An error occurred"))
+      .toBeInTheDocument();
+    await expect.element(page.getByText("Test reason")).toBeInTheDocument();
+    await expect.element(page.getByText("ID:")).toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "Copy ID" }))
+      .toBeInTheDocument();
+  });
+
+  describe("microphone errors", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    function refuseMicrophone(name: string, message = "Permission denied") {
+      const cause = new DOMException(message, name);
+      vi.spyOn(navigator.mediaDevices, "getUserMedia").mockRejectedValue(cause);
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      return cause;
+    }
+
+    async function startCall() {
+      await page.getByRole("button", { name: "Start a call" }).click();
+      await page.getByRole("button", { name: "Accept" }).click();
+    }
+
+    it.each([
+      [
+        "NotAllowedError",
+        "Microphone access is blocked",
+        "Allow microphone access in your browser settings, then try again.",
+      ],
+      [
+        "NotFoundError",
+        "No microphone found",
+        "Connect a microphone, then try again.",
+      ],
+      [
+        "NotReadableError",
+        "Can't access your microphone",
+        "Make sure no other app is using it, then try again.",
+      ],
+    ])(
+      "should explain a %s instead of showing the raw reason",
+      async (name, title, description) => {
+        const cause = refuseMicrophone(name);
+        setupWebComponent({
+          "agent-id": "basic",
+          transcript: "true",
+          "text-input": "true",
+        });
+
+        await startCall();
+
+        await expect.element(page.getByText(title)).toBeInTheDocument();
+        await expect.element(page.getByText(description)).toBeInTheDocument();
+        await expect
+          .element(page.getByText("An error occurred"))
+          .not.toBeInTheDocument();
+        await expect
+          .element(page.getByText("Permission denied"))
+          .not.toBeInTheDocument();
+        expect(console.error).toHaveBeenCalledWith(
+          "[ConversationalAI] Could not start a conversation:",
+          cause
+        );
+      }
+    );
+
+    it("should explain a blocked microphone in the error dialog", async () => {
+      refuseMicrophone("NotAllowedError");
+      setupWebComponent({ "agent-id": "basic" });
+
+      await startCall();
+
+      await expect
+        .element(page.getByText("Microphone access is blocked"))
+        .toBeInTheDocument();
+      await expect
+        .element(
+          page.getByText(
+            "Allow microphone access in your browser settings, then try again."
+          )
+        )
+        .toBeInTheDocument();
+      // No conversation was started, so there is no ID to copy.
+      await expect
+        .element(page.getByRole("button", { name: "Copy ID" }))
+        .not.toBeInTheDocument();
+
+      await page.getByRole("button", { name: "Close" }).click();
+      await expect
+        .element(page.getByText("Microphone access is blocked"))
+        .not.toBeInTheDocument();
+    });
+
+    it("should not quote an earlier conversation's ID", async () => {
+      setupWebComponent({
+        "agent-id": "basic",
+        transcript: "true",
+        "text-input": "true",
+      });
+
+      await startCall();
+      await expect.element(page.getByText("Listening")).toBeInTheDocument();
+      await page.getByRole("button", { name: "End", exact: true }).click();
+      await expect
+        .element(page.getByText("You ended the conversation"))
+        .toBeInTheDocument();
+
+      refuseMicrophone("NotAllowedError");
+      await page.getByRole("button", { name: "Start a call" }).click();
+
+      const title = page.getByText("Microphone access is blocked");
+      await expect.element(title).toBeInTheDocument();
+      expect(title.element().parentElement?.textContent).not.toContain("ID:");
+    });
+
+    it("should keep the reason of a start failure it cannot explain", async () => {
+      refuseMicrophone("AbortError", "The operation was aborted");
+      setupWebComponent({
+        "agent-id": "basic",
+        transcript: "true",
+        "text-input": "true",
+      });
+
+      await startCall();
+
+      await expect
+        .element(page.getByText("An error occurred"))
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByText("The operation was aborted"))
+        .toBeInTheDocument();
+    });
+  });
+
   describe("concurrency wait queue", () => {
     it("shows the waiting status and blocks sending while queued", async () => {
       setupWebComponent({
