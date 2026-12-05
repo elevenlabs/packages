@@ -19,7 +19,7 @@ export function CompactExpandableTrigger({
       className={clsx("rounded-compact-sheet flex items-center p-2", className)}
       {...rest}
     >
-      <SizeTransition visible={!expanded.value} className="p-1">
+      <SizeTransition visible={!expanded.value} keepMounted className="p-1">
         <Avatar />
       </SizeTransition>
       {/* min-h-11 (one control row) keeps the action area from collapsing while

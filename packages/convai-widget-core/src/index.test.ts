@@ -746,6 +746,150 @@ describe("elevenlabs-convai", () => {
     }
   );
 
+  it("should show the reason and conversation ID in the error dialog", async () => {
+    setupWebComponent({ "agent-id": "fail" });
+
+    await page.getByRole("button", { name: "Start a call" }).click();
+    await page.getByRole("button", { name: "Accept" }).click();
+
+    await expect
+      .element(page.getByText("An error occurred"))
+      .toBeInTheDocument();
+    await expect.element(page.getByText("Test reason")).toBeInTheDocument();
+    await expect.element(page.getByText("ID:")).toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "Copy ID" }))
+      .toBeInTheDocument();
+  });
+
+  describe("microphone errors", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    function refuseMicrophone(name: string, message = "Permission denied") {
+      const cause = new DOMException(message, name);
+      vi.spyOn(navigator.mediaDevices, "getUserMedia").mockRejectedValue(cause);
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      return cause;
+    }
+
+    async function startCall() {
+      await page.getByRole("button", { name: "Start a call" }).click();
+      await page.getByRole("button", { name: "Accept" }).click();
+    }
+
+    it.each([
+      [
+        "NotAllowedError",
+        "Microphone access is blocked",
+        "Allow microphone access in your browser settings, then try again.",
+      ],
+      [
+        "NotFoundError",
+        "No microphone found",
+        "Connect a microphone, then try again.",
+      ],
+      [
+        "NotReadableError",
+        "Can't access your microphone",
+        "Make sure no other app is using it, then try again.",
+      ],
+    ])(
+      "should explain a %s instead of showing the raw reason",
+      async (name, title, description) => {
+        const cause = refuseMicrophone(name);
+        setupWebComponent({
+          "agent-id": "basic",
+          transcript: "true",
+          "text-input": "true",
+        });
+
+        await startCall();
+
+        await expect.element(page.getByText(title)).toBeInTheDocument();
+        await expect.element(page.getByText(description)).toBeInTheDocument();
+        await expect
+          .element(page.getByText("An error occurred"))
+          .not.toBeInTheDocument();
+        await expect
+          .element(page.getByText("Permission denied"))
+          .not.toBeInTheDocument();
+        expect(console.error).toHaveBeenCalledWith(
+          "[ConversationalAI] Could not start a conversation:",
+          cause
+        );
+      }
+    );
+
+    it("should explain a blocked microphone in the error dialog", async () => {
+      refuseMicrophone("NotAllowedError");
+      setupWebComponent({ "agent-id": "basic" });
+
+      await startCall();
+
+      await expect
+        .element(page.getByText("Microphone access is blocked"))
+        .toBeInTheDocument();
+      await expect
+        .element(
+          page.getByText(
+            "Allow microphone access in your browser settings, then try again."
+          )
+        )
+        .toBeInTheDocument();
+      // No conversation was started, so there is no ID to copy.
+      await expect
+        .element(page.getByRole("button", { name: "Copy ID" }))
+        .not.toBeInTheDocument();
+
+      await page.getByRole("button", { name: "Close" }).click();
+      await expect
+        .element(page.getByText("Microphone access is blocked"))
+        .not.toBeInTheDocument();
+    });
+
+    it("should not quote an earlier conversation's ID", async () => {
+      setupWebComponent({
+        "agent-id": "basic",
+        transcript: "true",
+        "text-input": "true",
+      });
+
+      await startCall();
+      await expect.element(page.getByText("Listening")).toBeInTheDocument();
+      await page.getByRole("button", { name: "End", exact: true }).click();
+      await expect
+        .element(page.getByText("You ended the conversation"))
+        .toBeInTheDocument();
+
+      refuseMicrophone("NotAllowedError");
+      await page.getByRole("button", { name: "Start a call" }).click();
+
+      const title = page.getByText("Microphone access is blocked");
+      await expect.element(title).toBeInTheDocument();
+      expect(title.element().parentElement?.textContent).not.toContain("ID:");
+    });
+
+    it("should keep the reason of a start failure it cannot explain", async () => {
+      refuseMicrophone("AbortError", "The operation was aborted");
+      setupWebComponent({
+        "agent-id": "basic",
+        transcript: "true",
+        "text-input": "true",
+      });
+
+      await startCall();
+
+      await expect
+        .element(page.getByText("An error occurred"))
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByText("The operation was aborted"))
+        .toBeInTheDocument();
+    });
+  });
+
   describe("concurrency wait queue", () => {
     it("shows the waiting status and blocks sending while queued", async () => {
       setupWebComponent({
@@ -1110,6 +1254,26 @@ describe("elevenlabs-convai", () => {
         .element(page.getByRole("button", { name: "Collapse widget" }))
         .toBeVisible();
     });
+
+    it("should use custom text contents for the resize toggle", async () => {
+      setupWebComponent({
+        "agent-id": "basic",
+        variant: "compact",
+        transcript: "true",
+        "text-input": "true",
+        "default-expanded": "true",
+        "mobile-fullscreen": "false",
+        "text-contents": JSON.stringify({
+          expand_widget: "Agrandir le widget",
+          collapse_widget: "Réduire le widget",
+        }),
+      });
+
+      await page.getByRole("button", { name: "Agrandir le widget" }).click();
+      await expect
+        .element(page.getByRole("button", { name: "Réduire le widget" }))
+        .toBeVisible();
+    });
   });
 
   describe("page layout", () => {
@@ -1237,6 +1401,118 @@ describe("elevenlabs-convai", () => {
     });
   });
 
+  describe("side panel layout", () => {
+    const sheetVariant = (widget: HTMLElement) =>
+      widget.shadowRoot?.querySelector(".sheet")?.getAttribute("data-variant");
+    // Repeats until the widget has loaded and is listening
+    const openPanel = (widget: HTMLElement) =>
+      expect
+        .poll(() => {
+          document.dispatchEvent(
+            new CustomEvent("elevenlabs-agent:expand", {
+              detail: { action: "expand" },
+            })
+          );
+          return sheetVariant(widget);
+        })
+        .toBe("panel");
+    const textInput = () =>
+      page.getByRole("textbox", { name: "Text message input" });
+
+    afterEach(() => page.viewport(414, 896));
+
+    it("should open as a panel on desktop and close from its header", async () => {
+      await page.viewport(1280, 800);
+      const widget = setupWebComponent({
+        "agent-id": "basic",
+        variant: "compact",
+        transcript: "true",
+        "text-input": "true",
+        layout: "side-panel",
+      });
+      await openPanel(widget);
+      await expect.element(textInput()).toBeVisible();
+
+      await page.getByRole("button", { name: "Collapse", exact: true }).click();
+      await expect.element(textInput()).not.toBeInTheDocument();
+    });
+
+    it("should go fullscreen on mobile", async () => {
+      const widget = setupWebComponent({
+        "agent-id": "basic",
+        variant: "compact",
+        transcript: "true",
+        "text-input": "true",
+        layout: "side-panel",
+        "default-expanded": "true",
+      });
+
+      await expect.poll(() => sheetVariant(widget)).toBe("fullscreen");
+    });
+
+    it("should close with Escape", async () => {
+      await page.viewport(1280, 800);
+      const widget = setupWebComponent({
+        "agent-id": "basic",
+        variant: "compact",
+        transcript: "true",
+        "text-input": "true",
+        layout: "side-panel",
+      });
+
+      await openPanel(widget);
+      await expect.element(textInput()).toBeVisible();
+      await userEvent.keyboard("{Escape}");
+      await expect.element(textInput()).not.toBeInTheDocument();
+    });
+
+    it("should leave Escape to the terms dialog over it", async () => {
+      await page.viewport(1280, 800);
+      const widget = setupWebComponent({
+        "agent-id": "basic",
+        variant: "compact",
+        transcript: "true",
+        "text-input": "true",
+        layout: "side-panel",
+      });
+
+      await openPanel(widget);
+      await page.getByRole("button", { name: "Start a call" }).click();
+      await expect.element(page.getByText("Test terms")).toBeVisible();
+      await userEvent.keyboard("{Escape}");
+      // Longer than the panel's slide out
+      await new Promise(resolve => setTimeout(resolve, 400));
+
+      await expect.element(page.getByText("Test terms")).toBeVisible();
+      expect(
+        widget.shadowRoot?.querySelector(".sheet")?.getAttribute("data-shown")
+      ).toBe("true");
+    });
+
+    it("should leave Escape to the end confirmation over it", async () => {
+      await page.viewport(1280, 800);
+      const widget = setupWebComponent({
+        "agent-id": "basic",
+        variant: "compact",
+        transcript: "true",
+        "text-input": "true",
+        layout: "side-panel",
+        "end-confirmation": "true",
+      });
+
+      await openPanel(widget);
+      await page.getByRole("button", { name: "Start a call" }).click();
+      await page.getByRole("button", { name: "Accept" }).click();
+      await page.getByRole("button", { name: "End", exact: true }).click();
+      const confirm = page.getByRole("button", { name: "End call" });
+      await expect.element(confirm).toBeVisible();
+      await userEvent.keyboard("{Escape}");
+
+      await expect.element(confirm).not.toBeInTheDocument();
+      await expect.element(textInput()).toBeVisible();
+    });
+  });
+
   describe("default size", () => {
     const sheetVariant = (widget: HTMLElement) =>
       widget.shadowRoot?.querySelector(".sheet")?.getAttribute("data-variant");
@@ -1280,6 +1556,67 @@ describe("elevenlabs-convai", () => {
 
       await expect.poll(() => sheetVariant(widget)).toBe("compact");
     });
+  });
+
+  describe("launcher colors", () => {
+    const launcher = (widget: HTMLElement) =>
+      getComputedStyle(widget.shadowRoot!.querySelector(".launcher")!);
+    const sheet = (widget: HTMLElement) =>
+      getComputedStyle(widget.shadowRoot!.querySelector(".sheet")!);
+
+    it("should color the launcher apart from the sheet", async () => {
+      const widget = setupWebComponent({
+        "agent-id": "launcher_colors",
+        variant: "compact",
+        "default-expanded": "true",
+      });
+
+      await expect
+        .poll(() => widget.shadowRoot?.querySelector(".sheet"))
+        .toBeTruthy();
+      expect(launcher(widget).backgroundColor).toBe("rgb(0, 0, 0)");
+      expect(launcher(widget).color).toBe("rgb(255, 255, 255)");
+      expect(sheet(widget).backgroundColor).toBe("rgb(255, 255, 255)");
+      expect(sheet(widget).color).toBe("rgb(0, 0, 0)");
+    });
+
+    it("should fall back to the base colors", async () => {
+      const widget = setupWebComponent({
+        "agent-id": "basic",
+        variant: "compact",
+      });
+
+      await expect
+        .poll(() => widget.shadowRoot?.querySelector(".launcher"))
+        .toBeTruthy();
+      expect(launcher(widget).backgroundColor).toBe("rgb(255, 255, 255)");
+      expect(launcher(widget).color).toBe("rgb(0, 0, 0)");
+    });
+  });
+
+  it("should keep the launcher orb when the sheet closes", async () => {
+    const widget = setupWebComponent({
+      "agent-id": "basic",
+      variant: "compact",
+      transcript: "true",
+      "default-expanded": "true",
+    });
+    const launcherCanvas = () =>
+      Array.from(widget.shadowRoot!.querySelectorAll("canvas")).find(
+        canvas => !canvas.closest(".sheet")
+      );
+
+    await expect.poll(launcherCanvas).toBeTruthy();
+    const canvas = launcherCanvas();
+    await page
+      .getByRole("button", { name: "Collapse", exact: true })
+      .first()
+      .click();
+
+    await expect
+      .poll(() => widget.shadowRoot?.querySelector(".sheet"))
+      .toBeNull();
+    expect(launcherCanvas()).toBe(canvas);
   });
 
   describe("markdown rendering", () => {

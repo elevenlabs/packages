@@ -1,7 +1,7 @@
 import { useWidgetConfig } from "../contexts/widget-config";
 import { clsx } from "clsx";
 
-export function PoweredBy() {
+export function PoweredBy({ inline }: { inline?: boolean }) {
   const config = useWidgetConfig();
 
   if (config.value.disable_banner) {
@@ -11,13 +11,16 @@ export function PoweredBy() {
   return (
     <p
       className={clsx(
-        "whitespace-nowrap [line-height:var(--el-overlay-padding)] text-[10px] px-3 z-10",
-        // A page has no overlay padding to sit in
-        config.value.layout === "page"
-          ? undefined
-          : config.value.placement.startsWith("top")
-            ? "-translate-y-[calc(var(--el-overlay-padding))]"
-            : "translate-y-[calc(var(--el-overlay-padding))]"
+        "whitespace-nowrap text-[10px] px-3 z-10",
+        // Inside a page or panel it sits in a fixed gap, not the overlay padding
+        inline
+          ? "leading-[32px]"
+          : clsx(
+              "[line-height:var(--el-overlay-padding)]",
+              config.value.placement.startsWith("top")
+                ? "-translate-y-[calc(var(--el-overlay-padding))]"
+                : "translate-y-[calc(var(--el-overlay-padding))]"
+            )
       )}
     >
       <span className="opacity-30">Powered by</span>{" "}

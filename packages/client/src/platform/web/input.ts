@@ -3,6 +3,7 @@ import type { FormatConfig } from "../../utils/BaseConnection.js";
 import { isIosDevice } from "./compatibility.js";
 import type { AudioWorkletConfig } from "../../BaseConversation.js";
 import { addLibsamplerateModule } from "./addLibsamplerateModule.js";
+import { disconnectAudioNode } from "./disconnectAudioNode.js";
 import { waitForResampler } from "./waitForResampler.js";
 import {
   DEFAULT_INPUT_CHUNK_DURATION_MS,
@@ -201,12 +202,19 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
     this.mediaStreamSource.disconnect();
   }
 
+  private closed = false;
   public async close() {
+    this.closed = true;
     this.forgetInputStreamAndSource();
     this.permissions.removeEventListener(
       "change",
       this.handlePermissionsChange
     );
+    // The worklet is a sink, so it may have no outgoing connection.
+    // Closing the port drops PCM listeners without removing ones callers own.
+    disconnectAudioNode(this.worklet);
+    disconnectAudioNode(this.analyser);
+    this.worklet.port.close();
     await this.context.close();
   }
 
@@ -251,6 +259,14 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
       const newInputStream = await navigator.mediaDevices.getUserMedia({
         audio: constraints,
       });
+
+      // close() ran while waiting for the new stream, so nothing would stop it.
+      if (this.closed) {
+        for (const track of newInputStream.getTracks()) {
+          track.stop();
+        }
+        return;
+      }
 
       this.forgetInputStreamAndSource();
 

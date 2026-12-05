@@ -1,5 +1,85 @@
 # @elevenlabs/convai-widget-core
 
+## 0.30.0
+
+### Minor Changes
+
+- e22360f: Add a `start-collapsed` option (`start_collapsed` in the widget config): `never` (default), `mobile` for screens under 768px wide, or `always`. The launcher starts as just the agent's logo. Tapping the logo opens the full launcher, or the chat directly when chat is the only choice, and closing that chat goes back to the logo. The collapsed logo of a `dismissible` widget also opens the chat directly when chat is the only choice.
+
+### Patch Changes
+
+- Updated dependencies [384df64]
+  - @elevenlabs/client@1.39.1
+
+## 0.29.1
+
+### Patch Changes
+
+- 25f5f0c: Stop iOS Safari from zooming in when the message or feedback input is focused, and keep the fullscreen mobile sheet on screen while the keyboard is open.
+- f40f989: Scroll the transcript to the latest message when a call resumes after a page reload. It used to stay scrolled to the top.
+- b293341: Keep the chat minimized after a page reload when the visitor minimized it, and on mobile, don't reopen a chat or call in progress fullscreen over the page. An interrupted call is offered back from the launcher instead.
+
+## 0.29.0
+
+### Minor Changes
+
+- a1dff4d: Add `launcher_base`, `launcher_base_hover`, `launcher_base_active`, `launcher_base_border`, `launcher_base_subtle`, and `launcher_base_primary` styles to color the widget launcher separately from the sheet. Each falls back to its `base` counterpart, so existing widgets look the same.
+
+### Patch Changes
+
+- 95e7e39: Stop the launcher orb from flickering when the sheet closes.
+- Updated dependencies [b309f8e]
+- Updated dependencies [a5fde30]
+- Updated dependencies [f4655f1]
+  - @elevenlabs/client@1.39.0
+
+## 0.28.1
+
+### Patch Changes
+
+- b734909: Keep "Powered by ElevenAgents" clear of the message input in the side panel and page layouts when `overlay_padding` is larger than the default.
+- b734909: Show a minus instead of an X on the minimize button of the side panel and the mobile full-screen sheet, so it no longer reads as ending the conversation.
+
+## 0.28.0
+
+### Minor Changes
+
+- 7f72021: Add a side panel layout. `layout="side-panel"` opens the chat as a full-height panel that slides in on the placement's side.
+- 365224e: Make the minimize, launcher and resize button labels translatable through `text_contents` with the new `dismiss`, `open_chat`, `expand_widget` and `collapse_widget` keys.
+
+### Patch Changes
+
+- 7f72021: Restore the chat window's scale animation when it opens and closes, which had stopped running after the Tailwind v4 upgrade.
+- Updated dependencies [bca0531]
+- Updated dependencies [194bf33]
+- Updated dependencies [232f21c]
+- Updated dependencies [12bec81]
+  - @elevenlabs/client@1.38.0
+
+## 0.27.1
+
+### Patch Changes
+
+- bbdc7e3: Make the end-call button easier to find by tinting it with the `base_error` color. In the sheet it shows its "End" label, and the mute button moves to the left of the button row.
+- Updated dependencies [9bbf514]
+  - @elevenlabs/client@1.37.1
+
+## 0.27.0
+
+### Minor Changes
+
+- 80ed76e: Add an `expand-on-carousel` setting (off by default). When it's on, the compact sheet on desktop expands when product cards arrive, unless the user has already resized it or the resize button is hidden. Cards in the compact sheet are now 240px wide.
+
+### Patch Changes
+
+- ff974be: Update `@preact/signals` to 2.11.4, the minimum version that works with Preact 11.1.
+- Updated dependencies [d88d47f]
+- Updated dependencies [5c7e913]
+- Updated dependencies [7eedbeb]
+- Updated dependencies [e1a5a46]
+- Updated dependencies [de331bc]
+  - @elevenlabs/client@1.37.0
+
 ## 0.26.0
 
 ### Minor Changes

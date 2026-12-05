@@ -45,6 +45,7 @@ export const CustomAttributeList = [
   "default-expanded",
   "always-expanded",
   "dismissible",
+  "start-collapsed",
   "strip-audio-tags",
   "user-id",
   "use-rtc",

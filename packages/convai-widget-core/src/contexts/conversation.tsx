@@ -14,7 +14,7 @@ import {
   useSignalEffect,
 } from "@preact/signals";
 import { ComponentChildren } from "preact";
-import { createContext, useMemo } from "preact/compat";
+import { createContext, useCallback, useMemo } from "preact/compat";
 import { useEffect, useRef } from "react";
 import { useSessionConfig } from "./session-config";
 import FingerprintJS from "@fingerprintjs/fingerprintjs";
@@ -44,6 +44,11 @@ import {
 } from "../utils/navigationResume";
 import { SpeechReveal } from "../utils/speechReveal";
 import { AgentThinking } from "../utils/agentThinking";
+import {
+  getConversationErrorCode,
+  type ConversationError,
+  type ConversationErrorCode,
+} from "../utils/conversationError";
 
 const FIRST_MESSAGE_EVENT_ID = 1;
 
@@ -125,6 +130,7 @@ export type TranscriptEntry =
   | {
       type: "error";
       message: string;
+      code?: ConversationErrorCode;
       conversationIndex: number;
     }
   | {
@@ -454,6 +460,25 @@ export function useConversation() {
   return useContextSafely(ConversationContext);
 }
 
+// A conversation waiting to resume was already started behind the terms
+export function useRequestTermsForNewConversation() {
+  const { hasStoredSession, pendingNavigationResume } = useConversation();
+  const terms = useTerms();
+  return useCallback(async () => {
+    if (!hasStoredSession.peek() && !pendingNavigationResume.peek()) {
+      await terms.requestTerms();
+    }
+  }, [terms, hasStoredSession, pendingNavigationResume]);
+}
+
+// Connecting blocks the page, so the launcher only resizes once the call is live
+export function useLauncherIdle() {
+  const { status } = useConversation();
+  return useComputed(
+    () => status.value === "disconnected" || status.value === "connecting"
+  );
+}
+
 export function useCallButtonDisabled() {
   const { status } = useConversation();
   return useComputed(
@@ -500,7 +525,7 @@ function useConversationSetup() {
     const mode = signal<Mode>("listening");
     const isSpeaking = computed(() => mode.value === "speaking");
 
-    const error = signal<string | null>(null);
+    const error = signal<ConversationError | null>(null);
     const lastId = signal<string | null>(null);
     const canSendFeedback = signal(false);
 
@@ -1115,7 +1140,7 @@ function useConversationSetup() {
               ];
               conversationIndex.value++;
               if (details.reason === "error" && !queueTimedOut) {
-                error.value = details.message;
+                error.value = { message: details.message };
                 console.error(
                   "[ConversationalAI] Disconnected due to an error:",
                   details.message
@@ -1217,12 +1242,18 @@ function useConversationSetup() {
             } else if (e instanceof Error) {
               message = e.message || message;
             }
-            error.value = message;
+            const code = getConversationErrorCode(e);
+            console.error(
+              "[ConversationalAI] Could not start a conversation:",
+              e
+            );
+            error.value = { message, code };
             transcript.value = [
               ...transcript.value,
               {
                 type: "error",
                 message,
+                code,
                 conversationIndex: conversationIndex.peek(),
               },
             ];

@@ -1,5 +1,66 @@
 # @elevenlabs/client
 
+## 1.39.1
+
+### Patch Changes
+
+- 384df64: Fade the agent's voice out from the moment the user interrupts, over 150 ms. The fade used to be timed from when the last audio chunk arrived, so audio received ahead of playback cut out at once instead of fading.
+
+## 1.39.0
+
+### Minor Changes
+
+- b309f8e: Add `onAgentSpeakerChange(voiceId)`, called when audio in a different voice starts playing. Interrupted audio never reports its voice. On WebRTC it is called when the server announces the speaker. `@elevenlabs/types` gains the `agent_speaker` event.
+- a5fde30: Add `withAvatarAspectRatio(options, aspectRatio)` to the experimental `./experimental` subpath. It asks for the session's avatar video in `"16:9"`, `"9:16"` or `"1:1"`, which the avatar renders where its model supports that shape. These exports may change in any release.
+
+### Patch Changes
+
+- f4655f1: Release the microphone promptly when a device switch outlives the session.
+- Updated dependencies [b309f8e]
+  - @elevenlabs/types@0.32.0
+
+## 1.38.0
+
+### Minor Changes
+
+- 194bf33: Add the `diarize` and `inferSpeakerNames` options to `Scribe.connect()` and dispatch the new `diarized_transcript`, `speakers_merged` and `speaker_names` server messages:
+  - `diarize`: adds `words` to every `partial_transcript`, each with a `speaker_id` (`speaker_0`, `speaker_1`, ...) that is `null` until the speaker is identified, and a `segment_index` to every `committed_transcript`. Only supported by `scribe_v3_live`. Cannot be combined with `filterBackgroundAudio`.
+  - `inferSpeakerNames`: infer speaker names from the conversation (introductions, greetings, people addressed by name) and send them in `speaker_names` events. Requires `diarize`. Cannot be combined with `entityRedaction`.
+  - `diarized_transcript` (`RealtimeEvents.DIARIZED_TRANSCRIPT`), carrying a committed transcript's `words` with their final speakers (`DiarizedTranscriptMessage`). It is sent after its committed transcript, in commit order, with the same `segment_index`.
+  - `speakers_merged` (`RealtimeEvents.SPEAKERS_MERGED`), reporting that `from_speaker_id` and `to_speaker_id` are the same person (`SpeakersMergedMessage`): every earlier use of `from_speaker_id` is `to_speaker_id`. Merges chain, so apply them in the order received.
+  - `speaker_names` (`RealtimeEvents.SPEAKER_NAMES`), carrying all inferred names keyed by speaker ID (`SpeakerNamesMessage`). It is sent in full each time a name changes.
+  - `Word` and React's `WordTimestamp` now type `start`, `end`, `speaker_id`, `characters` and `channel_index` as nullable, matching the `null` the server sends: for times until a word is aligned, for characters on partial and diarized words, for the channel on single-channel audio, and for the speaker when none is identified.
+  - `useScribe()` accepts the same `diarize` and `inferSpeakerNames` options, types the partial `words` and committed `segment_index` passed to `onPartialTranscript` and `onCommittedTranscript`, and exposes `onDiarizedTranscript`, `onSpeakersMerged` and `onSpeakerNames` callbacks.
+
+### Patch Changes
+
+- bca0531: Release the microphone when a voice session ends while `changeInputDevice()` is still waiting for the new device.
+- 232f21c: A client tool call for a tool that isn't in `clientTools` is now always answered with an error `client_tool_result`, including when `onUnhandledClientToolCall` is set. Previously, setting that callback stopped the result from being sent, leaving the agent waiting on a tool call nothing would answer. `onUnhandledClientToolCall` is still called, and still replaces the `onError` report.
+- 12bec81: Wait for the agent to join the room before sending conversation initiation data over WebRTC. Pass `webRtc: { waitForAgent: false }` to opt out.
+- Updated dependencies [194bf33]
+  - @elevenlabs/types@0.31.0
+
+## 1.37.1
+
+### Patch Changes
+
+- 9bbf514: Ended voice sessions release the output audio element and worklet port, so Chromium can collect them after the session closes. The microphone worklet port is closed as well.
+
+## 1.37.0
+
+### Minor Changes
+
+- 7eedbeb: Sync the conversation initiation types with the published AsyncAPI spec and expose the new overrides, including the prompt knowledge base, on the session config.
+
+### Patch Changes
+
+- d88d47f: Fix `stripAudioTags` leaving doubled spaces, or a space before punctuation or a newline, where a tag was removed mid sentence.
+- 5c7e913: Fix static and echo during Firefox agent playback. The output audio context is created at the agent's sample rate, and audio is resampled only when that context actually runs at a different rate.
+- e1a5a46: Fix `sendUserActivity` so it keeps sending `user_activity` about once a second while the user types, instead of only once at the start. The internal `throttle` no longer restarts its window on every suppressed call.
+- de331bc: Fix microphone audio being sent at the wrong sample rate when the browser can't capture at the agent's input rate (for example Firefox on a WebSocket session). Starting a voice session now waits for the input resampler to be ready, drops microphone audio until then, and fails with an error if the resampler can't be created, instead of sending audio at the device rate.
+- Updated dependencies [7eedbeb]
+  - @elevenlabs/types@0.30.0
+
 ## 1.36.1
 
 ### Patch Changes
