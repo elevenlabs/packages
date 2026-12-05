@@ -2,6 +2,7 @@ import { loadAudioConcatProcessor } from "./audioConcatProcessor.generated.js";
 import type { FormatConfig } from "../../utils/BaseConnection.js";
 import type { AudioWorkletConfig } from "../../BaseConversation.js";
 import { addLibsamplerateModule } from "./addLibsamplerateModule.js";
+import { disconnectAudioNode } from "./disconnectAudioNode.js";
 import type {
   OutputChunkMetadata,
   OutputController,
@@ -22,6 +23,13 @@ type WorkletMessage =
   | { type: "process"; finished: boolean }
   | { type: "chunk_start"; chunkId: number }
   | ResamplerMessage;
+
+/**
+ * How long the agent's voice takes to fade out when the user interrupts it.
+ * Long enough not to click, short enough that the agent stops talking over the
+ * user.
+ */
+const INTERRUPT_FADE_MS = 150;
 
 function maybePrimeIosPlayback({
   sampleRate,
@@ -56,6 +64,18 @@ function maybePrimeIosPlayback({
     buffer: silentBuffer.buffer,
   });
   void audioElement.play().catch(() => {});
+}
+
+// A live destination track keeps the <audio> element in Chromium's pending
+// activities after the session ends. Stop those tracks, then drop srcObject.
+function releaseAudioElementStream(audioElement: HTMLAudioElement): void {
+  const { srcObject } = audioElement;
+  if (srcObject instanceof MediaStream) {
+    for (const track of srcObject.getTracks()) {
+      track.stop();
+    }
+  }
+  audioElement.srcObject = null;
 }
 
 export type MediaDeviceOutputConfig = FormatConfig &
@@ -144,11 +164,15 @@ export class MediaDeviceOutput
 
       return newOutput;
     } catch (error) {
-      // Clean up audio element from DOM
-      if (audioElement?.parentNode) {
-        audioElement.parentNode.removeChild(audioElement);
+      // Setup can fail after the element is already pointing at the
+      // destination stream. Release that stream before removing it.
+      if (audioElement) {
+        releaseAudioElementStream(audioElement);
+        if (audioElement.parentNode) {
+          audioElement.parentNode.removeChild(audioElement);
+        }
+        audioElement.pause();
       }
-      audioElement?.pause();
       if (context && context.state !== "closed") {
         await context.close();
       }
@@ -246,7 +270,7 @@ export class MediaDeviceOutput
     this.worklet.port.postMessage({ type: "buffer", buffer: chunk, chunkId });
   }
 
-  public interrupt(resetDuration = 2000): void {
+  public interrupt(resetDuration = INTERRUPT_FADE_MS): void {
     this.interrupted = true;
 
     // Clear any existing timeout
@@ -258,16 +282,28 @@ export class MediaDeviceOutput
     // Send interrupt message to worklet to flush queued buffers
     this.worklet.port.postMessage({ type: "interrupt" });
 
-    // Fade out audio gain
+    // Fade out from the current volume, starting now. A ramp starts at the
+    // previous automation event, usually the volume set by the last
+    // playAudio() call. Audio arrives ahead of playback, so without this
+    // anchor most of the fade could already be in the past and the voice
+    // would cut out at once. Read the volume before cancelling: some browsers
+    // compute it from the schedule, and a second interrupt during the fade
+    // would otherwise jump back to full volume.
+    const now = this.context.currentTime;
+    const currentGain = this.gain.gain.value;
+    this.gain.gain.cancelScheduledValues(now);
+    this.gain.gain.setValueAtTime(currentGain, now);
     this.gain.gain.exponentialRampToValueAtTime(
       0.0001,
-      this.context.currentTime + resetDuration / 1000
+      now + resetDuration / 1000
     );
 
-    // After fade completes, restore volume and accept new audio
+    // After the fade completes, flush the queued audio and accept new audio.
+    // Keep the gain down: the worklet keeps playing the old queue until the
+    // flush message arrives, so restoring the volume here could let a few ms
+    // of it through at full volume. playAudio() restores the volume.
     this.interruptTimeout = setTimeout(() => {
       this.interrupted = false;
-      this.gain.gain.value = this.volume;
       this.worklet.port.postMessage({ type: "clearInterrupted" });
       this.interruptTimeout = null;
     }, resetDuration);
@@ -297,6 +333,17 @@ export class MediaDeviceOutput
       clearTimeout(this.interruptTimeout);
       this.interruptTimeout = null;
     }
+
+    // The message listener closes over this output. Remove it and close the
+    // port before tearing down the element, or Chromium retains both.
+    this.worklet.port.removeEventListener("message", this.handleWorkletMessage);
+    this.worklet.port.close();
+    disconnectAudioNode(this.worklet);
+    releaseAudioElementStream(this.audioElement);
+    disconnectAudioNode(this.gain);
+    disconnectAudioNode(this.analyser);
+    this.listeners.clear();
+    this.chunkMetadata.clear();
 
     // Remove audio element from DOM
     if (this.audioElement.parentNode) {

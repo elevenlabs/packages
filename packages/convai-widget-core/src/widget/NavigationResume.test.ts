@@ -4,6 +4,7 @@ import {
   it,
   beforeAll,
   afterAll,
+  beforeEach,
   afterEach,
   expect,
   vi,
@@ -69,12 +70,15 @@ function navigateAway(mount: HTMLElement) {
 describe("Resuming a call after a navigation", () => {
   beforeAll(() => Worker.start({ quiet: true }));
   afterAll(() => Worker.stop());
-  afterEach(() => {
+  // On mobile the resumed call stays closed, see the mobile test below
+  beforeEach(() => page.viewport(1280, 800));
+  afterEach(async () => {
     for (const key of Object.keys(sessionStorage)) {
       if (key.startsWith(STORAGE_KEY_PREFIX)) sessionStorage.removeItem(key);
     }
     resetNavigationResumeMock();
     vi.restoreAllMocks();
+    await page.viewport(414, 896);
   });
 
   it("offers the call back on the next page and continues it", async () => {
@@ -100,6 +104,40 @@ describe("Resuming a call after a navigation", () => {
       .toBeInTheDocument();
     expect(resumeButton().all()).toHaveLength(0);
     await expectContextualUpdate("Looking at womens boots");
+  });
+
+  it("stays minimized and continues the call from the launcher", async () => {
+    const firstMount = mountWidget();
+    await startCall();
+    await expect
+      .element(page.getByText("Looking at womens boots"))
+      .toBeInTheDocument();
+    document.dispatchEvent(
+      new CustomEvent("elevenlabs-agent:expand", {
+        detail: { action: "collapse" },
+      })
+    );
+    navigateAway(firstMount);
+
+    mountWidget();
+    await resumeButton().click();
+
+    await expectContextualUpdate("Looking at womens boots");
+    expect(page.getByText("Looking at womens boots").all()).toHaveLength(0);
+  });
+
+  it("stays closed on mobile, where the call would cover the page", async () => {
+    await page.viewport(414, 896);
+    const firstMount = mountWidget();
+    await startCall();
+    await expect
+      .element(page.getByText("Looking at womens boots"))
+      .toBeInTheDocument();
+    navigateAway(firstMount);
+
+    mountWidget();
+    await expect.element(resumeButton()).toBeInTheDocument();
+    expect(page.getByText("Looking at womens boots").all()).toHaveLength(0);
   });
 
   it("does nothing when the option is off", async () => {
@@ -301,6 +339,38 @@ describe("Resuming a call after a navigation", () => {
     expect(resumeButton().all()).toHaveLength(0);
     expect(page.getByText("Looking at womens boots").all()).toHaveLength(0);
     expect(receivedContextualUpdates()).toHaveLength(0);
+  });
+
+  it("opens a long call in the side panel at its latest message", async () => {
+    await page.viewport(1280, 800);
+    const record: NavigationResumeRecord = {
+      recordedAt: Date.now(),
+      turns: Array.from({ length: 30 }, (_, i) => ({
+        type: "message",
+        role: i % 2 ? "agent" : "user",
+        message: `Message number ${i}`,
+      })),
+      micMuted: false,
+    };
+    sessionStorage.setItem(
+      STORAGE_KEY_PREFIX + "navigation_resume",
+      JSON.stringify(record)
+    );
+
+    mountWidget("navigation_resume", {
+      "persistent-session": "true",
+      layout: "side-panel",
+    });
+
+    const latest = page.getByText("Message number 29");
+    await expect.element(latest).toBeInTheDocument();
+    const container = latest.element().closest(".overflow-y-auto")!;
+    await expect
+      .poll(
+        () =>
+          container.scrollHeight - container.scrollTop - container.clientHeight
+      )
+      .toBeLessThanOrEqual(16);
   });
 
   it("continues the conversation when the offer is answered by typing", async () => {

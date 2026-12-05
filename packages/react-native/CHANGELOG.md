@@ -1,5 +1,61 @@
 # @elevenlabs/react-native
 
+## 1.3.2
+
+### Patch Changes
+
+- Updated dependencies [384df64]
+  - @elevenlabs/client@1.39.1
+  - @elevenlabs/react@1.25.1
+
+## 1.3.1
+
+### Patch Changes
+
+- Updated dependencies [b309f8e]
+- Updated dependencies [a5fde30]
+- Updated dependencies [f4655f1]
+  - @elevenlabs/client@1.39.0
+  - @elevenlabs/react@1.25.0
+
+## 1.3.0
+
+### Minor Changes
+
+- 232f21c: Export `useConversationClientTool` from `@elevenlabs/react-native`, so a component can register a client tool while it is mounted and have it removed when it unmounts, as it can with `@elevenlabs/react`.
+
+### Patch Changes
+
+- 925691b: Fix conversation audio always playing through the phone speaker on Android, even with a Bluetooth or wired headset connected. Output now prefers a Bluetooth headset, then a wired headset, then the speaker, then the earpiece.
+- 232f21c: A client tool call for a tool that isn't in `clientTools` is now always answered with an error `client_tool_result`, including when `onUnhandledClientToolCall` is set. Previously, setting that callback stopped the result from being sent, leaving the agent waiting on a tool call nothing would answer. `onUnhandledClientToolCall` is still called, and still replaces the `onError` report.
+- Updated dependencies [bca0531]
+- Updated dependencies [194bf33]
+- Updated dependencies [232f21c]
+- Updated dependencies [12bec81]
+  - @elevenlabs/client@1.38.0
+  - @elevenlabs/react@1.24.0
+
+## 1.2.42
+
+### Patch Changes
+
+- Updated dependencies [9bbf514]
+  - @elevenlabs/client@1.37.1
+  - @elevenlabs/react@1.23.1
+
+## 1.2.41
+
+### Patch Changes
+
+- Updated dependencies [d88d47f]
+- Updated dependencies [179dc58]
+- Updated dependencies [5c7e913]
+- Updated dependencies [7eedbeb]
+- Updated dependencies [e1a5a46]
+- Updated dependencies [de331bc]
+  - @elevenlabs/client@1.37.0
+  - @elevenlabs/react@1.23.0
+
 ## 1.2.40
 
 ### Patch Changes

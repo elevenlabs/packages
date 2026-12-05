@@ -4,6 +4,7 @@ import {
   type DisconnectionDetails,
   type SessionConfig,
 } from "@elevenlabs/client";
+import { agentIdOf } from "./agentId";
 
 const STORAGE_KEY_PREFIX = "elevenlabs_convai_persistent_session_";
 
@@ -44,20 +45,12 @@ export function configurePersistentSession(
 
 function storageKey(config: SessionConfig): string | null {
   if (!config.persistentSession) return null;
-  try {
-    const agentId =
-      config.agentId ??
-      (config.signedUrl
-        ? new URL(config.signedUrl).searchParams.get("agent_id")
-        : null);
-    if (!agentId) return null;
-    // A configured user id keeps one visitor's chat from resuming for the
-    // next visitor on a shared browser.
-    const userSuffix = config.userId ? `_${config.userId}` : "";
-    return STORAGE_KEY_PREFIX + agentId + userSuffix;
-  } catch {
-    return null;
-  }
+  const agentId = agentIdOf(config);
+  if (!agentId) return null;
+  // A configured user id keeps one visitor's chat from resuming for the
+  // next visitor on a shared browser.
+  const userSuffix = config.userId ? `_${config.userId}` : "";
+  return STORAGE_KEY_PREFIX + agentId + userSuffix;
 }
 
 export function createStoredSession(config: ReadonlySignal<SessionConfig>) {

@@ -16,6 +16,7 @@ import type {
   AgentReasoningResponsePartEvent,
   AgentResponseEvent,
   AgentResponseCorrectionEvent,
+  AgentSpeakerEvent,
   AgentTypingEvent,
   ClientToolCallEvent,
   ContextUsageEvent,
@@ -168,6 +169,7 @@ export abstract class BaseConversation {
   protected volume = 1;
   protected currentEventId = 1;
   protected canSendFeedback = false;
+  private lastVoiceId: string | undefined;
   /**
    * Every MCP tool call this conversation has dispatched to
    * `onMCPToolApprovalRequest`, keyed by `tool_call_id`. Entries are kept for
@@ -377,6 +379,18 @@ export abstract class BaseConversation {
     }
   }
 
+  protected handleAgentSpeaker(event: AgentSpeakerEvent) {
+    this.emitAgentSpeaker(event.agent_speaker_event.voice_id);
+  }
+
+  protected emitAgentSpeaker(voiceId: string) {
+    if (voiceId === this.lastVoiceId) {
+      return;
+    }
+    this.lastVoiceId = voiceId;
+    this.options.onAgentSpeakerChange?.(voiceId);
+  }
+
   protected handleContextUsage(event: ContextUsageEvent) {
     if (this.options.onContextUsage) {
       this.options.onContextUsage(event.context_usage_event);
@@ -421,23 +435,24 @@ export abstract class BaseConversation {
         });
       }
     } else {
-      if (this.options.onUnhandledClientToolCall) {
-        this.options.onUnhandledClientToolCall(event.client_tool_call);
+      const message = `Client tool with name ${event.client_tool_call.tool_name} is not defined on client`;
 
-        return;
-      }
-
-      this.onError(
-        `Client tool with name ${event.client_tool_call.tool_name} is not defined on client`,
-        {
-          clientToolName: event.client_tool_call.tool_name,
-        }
-      );
+      // Sent before notifying the application, so the agent is never left
+      // waiting on a call nothing will answer, even if the callback throws.
       this.connection.sendMessage({
         type: "client_tool_result",
         tool_call_id: event.client_tool_call.tool_call_id,
-        result: `Client tool with name ${event.client_tool_call.tool_name} is not defined on client`,
+        result: message,
         is_error: true,
+      });
+
+      if (this.options.onUnhandledClientToolCall) {
+        this.options.onUnhandledClientToolCall(event.client_tool_call);
+        return;
+      }
+
+      this.onError(message, {
+        clientToolName: event.client_tool_call.tool_name,
       });
     }
   }
@@ -740,6 +755,11 @@ export abstract class BaseConversation {
 
       case "context_usage": {
         this.handleContextUsage(parsedEvent);
+        return;
+      }
+
+      case "agent_speaker": {
+        this.handleAgentSpeaker(parsedEvent);
         return;
       }
 

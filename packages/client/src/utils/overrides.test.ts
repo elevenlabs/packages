@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { withAvatarAspectRatio } from "../experimental.js";
 import { constructOverrides } from "./overrides.js";
 import type {
   BaseSessionConfig,
@@ -296,6 +297,15 @@ describe("constructOverrides initiation fields", () => {
     });
   });
 
+  it("maps environment to environment", () => {
+    const event = constructOverrides({
+      agentId: "agent_123",
+      environment: "staging",
+    });
+
+    expect(event.environment).toBe("staging");
+  });
+
   it("sends an explicitly empty procedureIds list", () => {
     const event = constructOverrides({
       agentId: "agent_123",
@@ -310,11 +320,31 @@ describe("constructOverrides initiation fields", () => {
 
     for (const key of [
       "branch_id",
+      "environment",
       "starting_workflow_node_id",
       "procedure_ids",
       "start_procedure_ids",
     ]) {
       expect(event).not.toHaveProperty(key);
     }
+  });
+
+  it("sends the avatar aspect ratio set for the session", () => {
+    const event = constructOverrides(
+      withAvatarAspectRatio({ agentId: "agent_123" }, "9:16")
+    );
+
+    expect(event).toMatchObject({ avatar_aspect_ratio: "9:16" });
+  });
+
+  it("omits the avatar aspect ratio when the session sets none", () => {
+    const event = constructOverrides({ agentId: "agent_123" });
+
+    expect(event).not.toHaveProperty("avatar_aspect_ratio");
+  });
+
+  it("accepts only the supported avatar aspect ratios", () => {
+    // @ts-expect-error 4:3 isn't a supported aspect ratio.
+    withAvatarAspectRatio({ agentId: "agent_123" }, "4:3");
   });
 });
