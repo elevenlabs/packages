@@ -36,6 +36,7 @@ import { UploadFileButton } from "./UploadFileButton";
 import { PendingFilePreview } from "./PendingFilePreview";
 import { ACCEPTED_FILE_EXTENSIONS, useFileUpload } from "./useFileUpload";
 import { DictationButton } from "./DictationButton";
+import { useDictationCaret } from "./dictation/useDictationCaret";
 import { useDictation, type Dictation } from "./useDictation";
 
 export function SheetActions({
@@ -271,6 +272,7 @@ function SheetTextarea({
   } = useConversation();
   const { pendingInputFocus } = useSheetContent();
   const inputRef = useRef<HTMLTextAreaElement>(null);
+  useDictationCaret(inputRef, dictating, userMessage);
 
   // The message entry point opens the sheet and requests focus here; consume
   // the request once so later opens (e.g. via the call button) don't steal it.

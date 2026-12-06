@@ -8,6 +8,7 @@ import { Signal, useComputed, useSignal } from "@preact/signals";
 import { useCallback, useEffect, useRef } from "preact/compat";
 import { useAttribute } from "../contexts/attributes";
 import { useServerLocation } from "../contexts/server-location";
+import { createDripFeeder, type DripFeeder } from "./dictation/dripFeeder";
 
 type DictationState = "idle" | "starting" | "dictating" | "stopping";
 
@@ -70,9 +71,12 @@ export function useDictation(userMessage: Signal<string>, onError: () => void) {
   // Each start gets a fresh session object, so events from an ended one are ignored.
   const sessionRef = useRef<object | null>(null);
   const connectionRef = useRef<RealtimeConnection | null>(null);
+  const feederRef = useRef<DripFeeder | null>(null);
 
   const end = useCallback(() => {
     sessionRef.current = null;
+    feederRef.current?.flush();
+    feederRef.current = null;
     connectionRef.current?.close();
     connectionRef.current = null;
     state.value = "idle";
@@ -99,8 +103,13 @@ export function useDictation(userMessage: Signal<string>, onError: () => void) {
 
     const typed = userMessage.peek();
     let committed = "";
+    // Words land one at a time so each gets its own caret reveal
+    const feeder = createDripFeeder(spoken => {
+      userMessage.value = joinText(typed, spoken);
+    });
+    feederRef.current = feeder;
     const render = (partial = "") => {
-      userMessage.value = joinText(typed, committed, partial);
+      feeder.setTarget(joinText(committed, partial));
     };
 
     let token: DictationTokenResponse;
