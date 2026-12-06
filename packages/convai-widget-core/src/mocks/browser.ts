@@ -157,7 +157,12 @@ export const AGENTS = {
   launcher_colors: {
     ...BASIC_CONFIG,
     transcript_enabled: true,
-    styles: { launcher_base: "#000000", launcher_base_primary: "#ffffff" },
+    styles: {
+      launcher_base: "#000000",
+      launcher_base_primary: "#ffffff",
+      launcher_accent: "#ffffff",
+      launcher_accent_primary: "#000000",
+    },
   },
   markdown: {
     ...BASIC_CONFIG,
