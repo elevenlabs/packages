@@ -147,7 +147,6 @@ export function ExpandableTriggerActions({
           aria-label={callLabel}
           onClick={offersResume ? handleResumeCall : handleStartCall}
         >
-          {/* Tiny still names a resume, which looks like a new call otherwise. */}
           {!isTiny || offersResume ? callLabel : undefined}
         </Button>
       </SizeTransition>
