@@ -111,6 +111,7 @@ export interface WidgetConfig {
   conversation_mode_toggle_enabled?: boolean;
   show_agent_status?: boolean;
   show_conversation_id?: boolean;
+  dictation_enabled?: boolean;
   file_input_config?: {
     enabled?: boolean;
     max_files_per_conversation?: number;
@@ -186,6 +187,9 @@ export const DefaultTextContents = {
   queue_waiting_status_short: "Waiting for an available agent",
 
   input_label: "Text message input",
+  start_dictation: "Dictate a message",
+  stop_dictation: "Stop dictating",
+  dictation_unavailable: "Dictation isn't available right now",
   input_placeholder: "Send a message...",
   input_placeholder_text_only: "Send a message...",
   input_placeholder_new_conversation: "Start a new conversation",
