@@ -26,10 +26,16 @@ describe("Dictation", () => {
     await page.getByRole("button", { name: "Dictate a message" }).click();
     await expect.element(textInput()).toHaveValue("Hi there hello");
     await expect.element(textInput()).toHaveAttribute("readonly");
+    await expect
+      .element(textInput())
+      .toHaveStyle({ caretColor: "rgba(0, 0, 0, 0)" });
 
     await page.getByRole("button", { name: "Stop dictating" }).click();
     await expect.element(textInput()).toHaveValue("Hi there hello world");
     await expect.element(textInput()).not.toHaveAttribute("readonly");
+    await expect
+      .element(textInput())
+      .not.toHaveStyle({ caretColor: "rgba(0, 0, 0, 0)" });
     await expect
       .element(page.getByRole("button", { name: "Dictate a message" }))
       .toBeVisible();
