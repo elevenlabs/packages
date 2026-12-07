@@ -50,8 +50,16 @@ async function reactNativeSessionSetup(
   });
   await AudioSession.startAudioSession();
 
-  const connection = await createConnection(options);
-  const result = attachNativeVolume(setupWebRTCSession(connection));
+  let connection: VoiceSessionSetupResult["connection"] | undefined;
+  let result: VoiceSessionSetupResult;
+  try {
+    connection = await createConnection(options);
+    result = attachNativeVolume(setupWebRTCSession(connection));
+  } catch (error) {
+    connection?.close();
+    await AudioSession.stopAudioSession().catch(() => {});
+    throw error;
+  }
 
   const originalDetach = result.detach;
   return {

@@ -1,0 +1,117 @@
+import { describe, it, expect, vi, beforeEach, beforeAll } from "vitest";
+
+vi.mock("livekit-client", () => ({
+  Room: vi.fn(),
+  RoomEvent: {},
+  Track: { Kind: { Audio: "audio" }, Source: { Microphone: "microphone" } },
+  ConnectionState: {},
+  DisconnectReason: {},
+  createLocalAudioTrack: vi.fn(),
+}));
+
+const mockAudioSessionCalls: string[] = [];
+const mockCreateConnection = vi.fn();
+
+vi.mock(
+  "@livekit/react-native",
+  () => {
+    const record = (name: string) => async () =>
+      void mockAudioSessionCalls.push(name);
+    return {
+      registerGlobals: () => mockAudioSessionCalls.push("registerGlobals"),
+      AndroidAudioTypePresets: { communication: {} },
+      AudioSession: {
+        configureAudio: record("configureAudio"),
+        startAudioSession: record("startAudioSession"),
+        stopAudioSession: record("stopAudioSession"),
+      },
+    };
+  },
+  { virtual: true }
+);
+
+vi.mock(
+  "@elevenlabs/client/internal",
+  async () => {
+    const { setSetupStrategy, setupWebRTCSession } =
+      await import("../../client/src/platform/VoiceSessionSetup.js");
+    return {
+      setSetupStrategy,
+      setupWebRTCSession,
+      createConnection: mockCreateConnection,
+    };
+  },
+  { virtual: true }
+);
+
+vi.mock("./nativeVolume.js", () => ({
+  attachNativeVolume: (result: unknown) => result,
+}));
+
+vi.mock("./index.js", () => ({}));
+
+import { VoiceConversation } from "../../client/src/VoiceConversation.js";
+import { ensureSetupStrategy } from "../../client/src/platform/VoiceSessionSetup.js";
+import { WebRTCConnection } from "../../client/src/utils/WebRTCConnection.js";
+
+beforeAll(async () => {
+  await import("./index.react-native.js");
+});
+
+beforeEach(() => {
+  mockAudioSessionCalls.length = 0;
+  mockCreateConnection.mockReset();
+});
+
+async function startSession() {
+  const statuses: string[] = [];
+  await VoiceConversation.startSession({
+    agentId: "agent_x",
+    connectionType: "webrtc",
+    onStatusChange: ({ status }: { status: string }) => statuses.push(status),
+  } as never).catch(() => {});
+  return statuses;
+}
+
+describe("reactNativeSessionSetup start failure", () => {
+  it("stops the native audio session when createConnection rejects", async () => {
+    mockCreateConnection.mockRejectedValue(new Error("token fetch failed"));
+
+    const statuses = await startSession();
+
+    expect(statuses).toEqual(["connecting", "disconnected"]);
+    expect(mockAudioSessionCalls).toEqual([
+      "configureAudio",
+      "startAudioSession",
+      "stopAudioSession",
+    ]);
+  });
+
+  it("closes the connection and stops the audio session when setup throws after the connection opened", async () => {
+    const close = vi.fn();
+    mockCreateConnection.mockResolvedValue({ close });
+
+    const statuses = await startSession();
+
+    expect(statuses).toEqual(["connecting", "disconnected"]);
+    expect(close).toHaveBeenCalled();
+    expect(mockAudioSessionCalls).toContain("stopAudioSession");
+  });
+
+  it("does not stop the audio session on a successful start, only on detach", async () => {
+    const connection = Object.create(WebRTCConnection.prototype, {
+      input: { value: {} },
+      output: { value: {} },
+    });
+    mockCreateConnection.mockResolvedValue(connection);
+
+    const result = await ensureSetupStrategy()({
+      agentId: "agent_x",
+      connectionType: "webrtc",
+    } as never);
+
+    expect(mockAudioSessionCalls).not.toContain("stopAudioSession");
+    await result.detach();
+    expect(mockAudioSessionCalls).toContain("stopAudioSession");
+  });
+});
