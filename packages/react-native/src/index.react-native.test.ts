@@ -63,21 +63,21 @@ beforeEach(() => {
   mockCreateConnection.mockReset();
 });
 
-async function startSession() {
-  const statuses: string[] = [];
-  await VoiceConversation.startSession({
+function startSession(statuses: string[]) {
+  return VoiceConversation.startSession({
     agentId: "agent_x",
     connectionType: "webrtc",
     onStatusChange: ({ status }: { status: string }) => statuses.push(status),
-  } as never).catch(() => {});
-  return statuses;
+  } as never);
 }
 
 describe("reactNativeSessionSetup start failure", () => {
   it("stops the native audio session when createConnection rejects", async () => {
-    mockCreateConnection.mockRejectedValue(new Error("token fetch failed"));
+    const error = new Error("token fetch failed");
+    mockCreateConnection.mockRejectedValue(error);
 
-    const statuses = await startSession();
+    const statuses: string[] = [];
+    await expect(startSession(statuses)).rejects.toBe(error);
 
     expect(statuses).toEqual(["connecting", "disconnected"]);
     expect(mockAudioSessionCalls).toEqual([
@@ -91,7 +91,10 @@ describe("reactNativeSessionSetup start failure", () => {
     const close = vi.fn();
     mockCreateConnection.mockResolvedValue({ close });
 
-    const statuses = await startSession();
+    const statuses: string[] = [];
+    await expect(startSession(statuses)).rejects.toThrow(
+      /requires a WebRTCConnection/
+    );
 
     expect(statuses).toEqual(["connecting", "disconnected"]);
     expect(close).toHaveBeenCalled();
