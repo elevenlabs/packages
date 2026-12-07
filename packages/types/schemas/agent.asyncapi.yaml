@@ -51,6 +51,7 @@ channels:
           - $ref: "#/components/messages/TentativeUserTranscript"
           - $ref: "#/components/messages/AgentResponse"
           - $ref: "#/components/messages/AgentResponseCorrection"
+          - $ref: "#/components/messages/AgentResponseMetadata"
           - $ref: "#/components/messages/AgentChatResponsePart"
           - $ref: "#/components/messages/AgentReasoningResponsePart"
           - $ref: "#/components/messages/Interruption"
@@ -215,6 +216,14 @@ components:
       contentType: application/json
       payload:
         $ref: "#/components/schemas/AgentResponseCorrectionPayload"
+
+    AgentResponseMetadata:
+      name: AgentResponseMetadataClientEvent
+      title: Agent Response Metadata
+      summary: Metadata associated with an agent response, such as custom LLM response metadata
+      contentType: application/json
+      payload:
+        $ref: "#/components/schemas/AgentResponseMetadataPayload"
 
     AgentChatResponsePart:
       name: AgentChatResponsePartClientEvent
@@ -419,6 +428,7 @@ components:
         - audio
         - agent_response
         - agent_response_correction
+        - agent_response_metadata
         - agent_chat_response_part
         - agent_reasoning_response_part
         - interruption
@@ -910,6 +920,16 @@ components:
         agent_response_correction_event:
           $ref: "#/components/schemas/AgentResponseCorrectionData"
 
+    AgentResponseMetadataPayload:
+      type: object
+      required: [agent_response_metadata_event, type]
+      properties:
+        type:
+          type: string
+          const: agent_response_metadata
+        agent_response_metadata_event:
+          $ref: "#/components/schemas/AgentResponseMetadataData"
+
     AgentChatResponsePartPayload:
       type: object
       required: [text_response_part, type]
@@ -1149,6 +1169,16 @@ components:
         response_id:
           type: string
           description: Identifier of the agent response being corrected
+
+    AgentResponseMetadataData:
+      type: object
+      required: [metadata, event_id]
+      properties:
+        metadata:
+          type: object
+          additionalProperties: true
+        event_id:
+          type: integer
 
     AgentChatResponsePartType:
       type: string

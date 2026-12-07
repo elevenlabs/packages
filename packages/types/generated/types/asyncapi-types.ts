@@ -254,6 +254,7 @@ export type ConversationConfigOverrideConversationClientEventsItem =
   | "audio"
   | "agent_response"
   | "agent_response_correction"
+  | "agent_response_metadata"
   | "agent_chat_response_part"
   | "agent_reasoning_response_part"
   | "interruption"
@@ -388,6 +389,16 @@ export interface AgentResponseCorrectionEvent {
   corrected_agent_response: string;
   event_id: number;
   response_id?: string;
+}
+
+export interface AgentResponseMetadata {
+  type: "agent_response_metadata";
+  agent_response_metadata_event: AgentResponseMetadataEvent;
+}
+
+export interface AgentResponseMetadataEvent {
+  metadata: Record<string, any>;
+  event_id: number;
 }
 
 export interface AgentChatResponsePart {
@@ -792,6 +803,11 @@ export interface AgentResponseClientEvent {
 export interface AgentResponseCorrectionClientEvent {
   type: "agent_response_correction";
   agent_response_correction_event: AgentResponseCorrectionEvent;
+}
+
+export interface AgentResponseMetadataClientEvent {
+  type: "agent_response_metadata";
+  agent_response_metadata_event: AgentResponseMetadataEvent;
 }
 
 export interface AgentChatResponsePartClientEvent {
