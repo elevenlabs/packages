@@ -1095,10 +1095,12 @@ function useConversationSetup() {
               } else if (details.reason === "error" && !queueTimedOut) {
                 errorCode = getDisconnectErrorCode(details);
               }
-              // A guardrail ends the conversation, so there is nothing to resume.
+              // A guardrail or the time limit ends the conversation, so there
+              // is nothing to resume.
               if (
                 isFinalDisconnect(details) ||
-                errorCode === "guardrail_triggered"
+                errorCode === "guardrail_triggered" ||
+                errorCode === "time_limit_reached"
               ) {
                 storedSession.clear();
               }

@@ -55,6 +55,14 @@ const TEXT_CHAT_CONFIG: WidgetConfig = {
 const GUARDRAIL_CLOSE_REASON =
   "Conversation was stopped because the 'Prompt Injection' guardrail was triggered";
 
+const TIME_LIMIT_EVENT = JSON.stringify({
+  type: "error",
+  error_event: {
+    error_type: "max_duration_exceeded",
+    message: "Max call duration exceeded",
+  },
+});
+
 export const AGENTS = {
   basic: BASIC_CONFIG,
   text_only: {
@@ -987,6 +995,10 @@ export const Worker = setupWorker(
             client.close(1008, GUARDRAIL_CLOSE_REASON);
             return;
           }
+          if (data.text === "keep talking past the limit") {
+            client.send(TIME_LIMIT_EVENT);
+            return;
+          }
           if (data.text === "show me buttons") {
             const richContent = {
               rich_content_id: "rc_replay",
@@ -1256,15 +1268,7 @@ export const Worker = setupWorker(
         client.addEventListener(
           "message",
           () => {
-            client.send(
-              JSON.stringify({
-                type: "error",
-                error_event: {
-                  error_type: "max_duration_exceeded",
-                  message: "Max call duration exceeded",
-                },
-              })
-            );
+            client.send(TIME_LIMIT_EVENT);
           },
           { once: true }
         );
