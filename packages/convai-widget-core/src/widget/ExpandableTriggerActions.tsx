@@ -83,13 +83,14 @@ export function ExpandableTriggerActions({
     [requestTerms, openSheet]
   );
 
-  // Continues a call a navigation interrupted without reopening the sheet
+  // Continues a call a navigation interrupted and reopens the sheet
   const handleResumeCall = useCallback(
     (e: TargetedEvent<HTMLElement>) => {
       e.stopPropagation();
+      openSheet();
       void continueNavigationCall(e.currentTarget);
     },
-    [continueNavigationCall]
+    [openSheet, continueNavigationCall]
   );
 
   const collapsedDisconnected = !expanded.value && launcherIdle.value;
@@ -138,14 +139,15 @@ export function ExpandableTriggerActions({
         className="p-1"
       >
         <Button
-          className="w-full"
+          // A long resume label truncates so tiny still fits a phone.
+          className={clsx("w-full", isTiny && "[&_span]:max-w-32")}
           variant="primary"
           icon="phone"
           disabled={callDisabled.value}
           aria-label={callLabel}
           onClick={offersResume ? handleResumeCall : handleStartCall}
         >
-          {!isTiny ? callLabel : undefined}
+          {!isTiny || offersResume ? callLabel : undefined}
         </Button>
       </SizeTransition>
       <SizeTransition
@@ -181,9 +183,7 @@ export function ExpandableTriggerActions({
           icon="chevron-up"
           aria-label={expanded.value ? text.collapse : text.expand}
           onClick={
-            !expanded.value && !launcherIdle.value
-              ? toggleExpanded
-              : undefined
+            !expanded.value && !launcherIdle.value ? toggleExpanded : undefined
           }
         />
       </SizeTransition>
