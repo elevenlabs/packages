@@ -1578,6 +1578,8 @@ describe("elevenlabs-convai", () => {
       expect(launcher(widget).color).toBe("rgb(255, 255, 255)");
       expect(sheet(widget).backgroundColor).toBe("rgb(255, 255, 255)");
       expect(sheet(widget).color).toBe("rgb(0, 0, 0)");
+      expect(launcher(widget).getPropertyValue("--el-accent")).toBe("#ffffff");
+      expect(sheet(widget).getPropertyValue("--el-accent")).toBe("#000000");
     });
 
     it("should fall back to the base colors", async () => {
@@ -1591,6 +1593,7 @@ describe("elevenlabs-convai", () => {
         .toBeTruthy();
       expect(launcher(widget).backgroundColor).toBe("rgb(255, 255, 255)");
       expect(launcher(widget).color).toBe("rgb(0, 0, 0)");
+      expect(launcher(widget).getPropertyValue("--el-accent")).toBe("#000000");
     });
   });
 
