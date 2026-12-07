@@ -15,6 +15,7 @@ type Config = {
     };
   };
   onEvent?: (value: string) => void;
+  clientTools?: Record<string, (params: unknown) => unknown>;
 };
 
 describe("mergeOptions", () => {
@@ -135,6 +136,105 @@ describe("mergeOptions", () => {
       const result = mergeOptions<Config>({ a: "hello" }, { onEvent: fn });
       result.onEvent!("val");
       expect(fn).toHaveBeenCalledWith("val");
+    });
+  });
+
+  describe("clientTools", () => {
+    it("uses the later tool's result when both configs define it", async () => {
+      const earlier = vi.fn(() => "sunny");
+
+      const result = mergeOptions<Config>(
+        { clientTools: { getWeather: earlier } },
+        { clientTools: { getWeather: async () => "rainy" } }
+      );
+
+      await expect(result.clientTools!.getWeather({})).resolves.toBe("rainy");
+      expect(earlier).not.toHaveBeenCalled();
+    });
+
+    it("returns a sync later tool's result", () => {
+      const result = mergeOptions<Config>(
+        { clientTools: { getWeather: async () => "sunny" } },
+        { clientTools: { getWeather: () => "rainy" } }
+      );
+
+      expect(result.clientTools!.getWeather({})).toBe("rainy");
+    });
+
+    it("propagates the later tool's rejection", async () => {
+      const result = mergeOptions<Config>(
+        { clientTools: { getWeather: () => "sunny" } },
+        {
+          clientTools: {
+            getWeather: async () => {
+              throw new Error("boom");
+            },
+          },
+        }
+      );
+
+      await expect(result.clientTools!.getWeather({})).rejects.toThrow("boom");
+    });
+
+    it("propagates the later tool's sync throw", () => {
+      const result = mergeOptions<Config>(
+        { clientTools: { getWeather: () => "sunny" } },
+        {
+          clientTools: {
+            getWeather: () => {
+              throw new Error("boom");
+            },
+          },
+        }
+      );
+
+      expect(() => result.clientTools!.getWeather({})).toThrow("boom");
+    });
+
+    it("keeps tools that only one config defines", () => {
+      const getWeather = () => "sunny";
+      const getTime = () => "noon";
+
+      const result = mergeOptions<Config>(
+        { clientTools: { getWeather } },
+        { clientTools: { getTime } }
+      );
+
+      expect(result.clientTools).toEqual({ getWeather, getTime });
+    });
+
+    it("keeps the earlier tool when the later one is undefined", () => {
+      const getWeather = () => "sunny";
+
+      const result = mergeOptions<Config>(
+        { clientTools: { getWeather } },
+        { clientTools: { getWeather: undefined as never } }
+      );
+
+      expect(result.clientTools!.getWeather).toBe(getWeather);
+    });
+
+    it("lets the last of three configs win", () => {
+      const result = mergeOptions<Config>(
+        { clientTools: { getWeather: () => "1" } },
+        { clientTools: { getWeather: () => "2" } },
+        { clientTools: { getWeather: () => "3" } }
+      );
+
+      expect(result.clientTools!.getWeather({})).toBe("3");
+    });
+
+    it("still composes callbacks merged alongside clientTools", () => {
+      const calls: string[] = [];
+
+      const result = mergeOptions<Config>(
+        { onEvent: v => calls.push(`1:${v}`), clientTools: { a: () => 1 } },
+        { onEvent: v => calls.push(`2:${v}`), clientTools: { a: () => 2 } }
+      );
+
+      result.onEvent!("val");
+      expect(calls).toEqual(["1:val", "2:val"]);
+      expect(result.clientTools!.a({})).toBe(2);
     });
   });
 });
