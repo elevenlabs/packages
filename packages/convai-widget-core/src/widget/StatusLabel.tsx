@@ -6,12 +6,15 @@ import { InOutTransition } from "../components/InOutTransition";
 import { useTextContents } from "../contexts/text-contents";
 import { useIsConversationTextOnly } from "../contexts/widget-config";
 import { useConversationMode } from "../contexts/conversation-mode";
+import { useAudioConfig } from "../contexts/audio-config";
+import { VoiceLevel } from "./VoiceLevel";
 
 function userCurrentLabel(compact: boolean) {
   const { status, isSpeaking, isAgentThinking, isWaitingForAgent, isResuming } =
     useConversation();
   const textOnly = useIsConversationTextOnly();
   const { isTextMode } = useConversationMode();
+  const { isMuted } = useAudioConfig();
   const text = useTextContents();
 
   const compute = () => {
@@ -42,6 +45,10 @@ function userCurrentLabel(compact: boolean) {
     if (!compact && isAgentThinking.value)
       return { label: text.thinking_status.value, updateImmediately: true };
 
+    // Listening and talking to interrupt are both untrue while muted
+    if (isMuted.value)
+      return { label: text.muted_status.value, updateImmediately: true };
+
     if (isSpeaking.value)
       return {
         label: text.speaking_status.value,
@@ -67,10 +74,12 @@ export function StatusLabel({
   ...props
 }: StatusLabelProps) {
   const currentLabel = userCurrentLabel(compact);
+  const text = useTextContents();
   const [{ label }, setLabel] = useState(() => currentLabel.peek());
   useSignalEffect(() => {
     const next = currentLabel.value;
-    if (next.updateImmediately) {
+    // Only a pause in the agent's reply waits, so it doesn't flicker
+    if (next.updateImmediately || label !== text.speaking_status.peek()) {
       setLabel(next);
     } else {
       const timeout = setTimeout(() => {
@@ -84,15 +93,19 @@ export function StatusLabel({
     <div
       className={clsx(
         "py-1.5 px-3 bg-base-active overflow-hidden rounded-bubble text-sm",
+        compact && "flex items-center gap-2",
         className
       )}
       {...props}
     >
+      {compact && <VoiceLevel />}
       <InOutTransition key={label} initial={false} active={true}>
         <div
           className={clsx(
             "animate-text transition-[opacity,transform] ease-out duration-200 data-hidden:opacity-0 transform data-hidden:translate-y-2",
-            compact ? "truncate" : "whitespace-normal max-w-60 text-center"
+            compact
+              ? "truncate min-w-0"
+              : "whitespace-normal max-w-60 text-center"
           )}
         >
           {label}
