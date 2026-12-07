@@ -740,13 +740,18 @@ describe("elevenlabs-convai", () => {
       await expect
         .element(page.getByText("An error occurred"))
         .toBeInTheDocument();
-      await expect.element(page.getByText("Test reason")).toBeInTheDocument();
+      await expect
+        .element(page.getByText("Please try again in a moment."))
+        .toBeInTheDocument();
       await expect.element(page.getByText("ID")).toBeInTheDocument();
+      await expect
+        .element(page.getByText("Test reason"))
+        .not.toBeInTheDocument();
       await expect.element(startButton).toBeInTheDocument();
     }
   );
 
-  it("should show the reason and conversation ID in the error dialog", async () => {
+  it("should show a failure and its conversation ID in the error dialog", async () => {
     setupWebComponent({ "agent-id": "fail" });
 
     await page.getByRole("button", { name: "Start a call" }).click();
@@ -755,7 +760,9 @@ describe("elevenlabs-convai", () => {
     await expect
       .element(page.getByText("An error occurred"))
       .toBeInTheDocument();
-    await expect.element(page.getByText("Test reason")).toBeInTheDocument();
+    await expect
+      .element(page.getByText("Please try again in a moment."))
+      .toBeInTheDocument();
     await expect.element(page.getByText("ID:")).toBeInTheDocument();
     await expect
       .element(page.getByRole("button", { name: "Copy ID" }))
@@ -871,7 +878,7 @@ describe("elevenlabs-convai", () => {
       expect(title.element().parentElement?.textContent).not.toContain("ID:");
     });
 
-    it("should keep the reason of a start failure it cannot explain", async () => {
+    it("should not show the raw reason of a start failure it cannot explain", async () => {
       refuseMicrophone("AbortError", "The operation was aborted");
       setupWebComponent({
         "agent-id": "basic",
@@ -885,8 +892,159 @@ describe("elevenlabs-convai", () => {
         .element(page.getByText("An error occurred"))
         .toBeInTheDocument();
       await expect
-        .element(page.getByText("The operation was aborted"))
+        .element(page.getByText("Please try again in a moment."))
         .toBeInTheDocument();
+      await expect
+        .element(page.getByText("The operation was aborted"))
+        .not.toBeInTheDocument();
+    });
+  });
+
+  describe("connection and server failures", () => {
+    async function startCall(
+      agentId:
+        | "unreachable"
+        | "start_refused"
+        | "connection_lost"
+        | "time_limit"
+    ) {
+      setupWebComponent({
+        "agent-id": agentId,
+        transcript: "true",
+        "text-input": "true",
+      });
+      await page.getByRole("button", { name: "Start a call" }).click();
+      await page.getByRole("button", { name: "Accept" }).click();
+    }
+
+    it("should say when the connection could not be made", async () => {
+      await startCall("unreachable");
+
+      const title = page.getByText("Couldn't connect");
+      await expect.element(title).toBeInTheDocument();
+      await expect
+        .element(
+          page.getByText("Check your internet connection, then try again.")
+        )
+        .toBeInTheDocument();
+      expect(title.element().parentElement?.textContent).not.toContain("ID:");
+    });
+
+    it("should not show the server's reason for refusing to start", async () => {
+      await startCall("start_refused");
+
+      const title = page.getByText("An error occurred");
+      await expect.element(title).toBeInTheDocument();
+      await expect
+        .element(page.getByText("Please try again in a moment."))
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByText("Missing required dynamic variables"))
+        .not.toBeInTheDocument();
+      expect(title.element().parentElement?.textContent).not.toContain("ID:");
+    });
+
+    it("should say when the connection was lost", async () => {
+      await startCall("connection_lost");
+
+      await expect
+        .element(page.getByText("The connection was lost"))
+        .toBeInTheDocument();
+      await expect
+        .element(
+          page.getByText("Check your internet connection, then try again.")
+        )
+        .toBeInTheDocument();
+      await expect.element(page.getByText("ID:")).toBeInTheDocument();
+      await expect
+        .element(page.getByText("An error occurred"))
+        .not.toBeInTheDocument();
+    });
+
+    it("should say when the conversation reached its time limit", async () => {
+      await startCall("time_limit");
+
+      await expect
+        .element(page.getByText("This conversation reached its time limit"))
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByText("Start a new conversation to continue."))
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByText("An error occurred"))
+        .not.toBeInTheDocument();
+      await expect
+        .element(page.getByText("Max call duration exceeded"))
+        .not.toBeInTheDocument();
+    });
+  });
+
+  describe("guardrails", () => {
+    const title = "The agent can't help with this topic";
+    const description = "Start a new conversation to continue.";
+
+    async function startCall() {
+      await page.getByRole("button", { name: "Start a call" }).click();
+      await page.getByRole("button", { name: "Accept" }).click();
+    }
+
+    it.each([
+      ["the close reason", "guardrail"],
+      ["the client event", "guardrail_event"],
+    ] as const)(
+      "should explain a conversation stopped by a guardrail, as told by %s",
+      async (_source, agentId) => {
+        setupWebComponent({
+          "agent-id": agentId,
+          transcript: "true",
+          "text-input": "true",
+        });
+
+        await startCall();
+
+        await expect.element(page.getByText(title)).toBeInTheDocument();
+        await expect.element(page.getByText(description)).toBeInTheDocument();
+        await expect.element(page.getByText("ID:")).toBeInTheDocument();
+        await expect
+          .element(page.getByText("An error occurred"))
+          .not.toBeInTheDocument();
+        await expect
+          .element(page.getByText("guardrail was triggered"))
+          .not.toBeInTheDocument();
+        await expect
+          .element(page.getByText("The agent ended the conversation"))
+          .not.toBeInTheDocument();
+      }
+    );
+
+    it("should leave out the conversation ID where endings do not show it", async () => {
+      setupWebComponent({
+        "agent-id": "guardrail",
+        transcript: "true",
+        "text-input": "true",
+        "show-conversation-id": "false",
+      });
+
+      await startCall();
+
+      const note = page.getByText(title);
+      await expect.element(note).toBeInTheDocument();
+      expect(note.element().parentElement?.textContent).not.toContain("ID:");
+    });
+
+    it("should explain a guardrail stop in the error dialog", async () => {
+      setupWebComponent({ "agent-id": "guardrail" });
+
+      await startCall();
+
+      await expect.element(page.getByText(title)).toBeInTheDocument();
+      await expect.element(page.getByText(description)).toBeInTheDocument();
+      await expect
+        .element(page.getByText("An error occurred"))
+        .not.toBeInTheDocument();
+
+      await page.getByRole("button", { name: "Close" }).click();
+      await expect.element(page.getByText(title)).not.toBeInTheDocument();
     });
   });
 

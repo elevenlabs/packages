@@ -218,7 +218,7 @@ describe("Resuming a call after a navigation", () => {
       .mockRejectedValue(new Error("Microphone permission denied"));
     await resumeButton().click();
     await expect
-      .element(page.getByText("Microphone permission denied"))
+      .element(page.getByText("An error occurred"))
       .toBeInTheDocument();
 
     await expect

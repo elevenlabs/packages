@@ -195,6 +195,7 @@ export const DefaultTextContents = {
   agent_ended_conversation: "The agent ended the conversation",
   conversation_id: "ID",
   error_occurred: "An error occurred",
+  error_occurred_description: "Please try again in a moment.",
   microphone_blocked_title: "Microphone access is blocked",
   microphone_blocked_description:
     "Allow microphone access in your browser settings, then try again.",
@@ -203,6 +204,16 @@ export const DefaultTextContents = {
   microphone_unavailable_title: "Can't access your microphone",
   microphone_unavailable_description:
     "Make sure no other app is using it, then try again.",
+  connection_failed_title: "Couldn't connect",
+  connection_failed_description:
+    "Check your internet connection, then try again.",
+  connection_lost_title: "The connection was lost",
+  connection_lost_description:
+    "Check your internet connection, then try again.",
+  time_limit_reached_title: "This conversation reached its time limit",
+  time_limit_reached_description: "Start a new conversation to continue.",
+  guardrail_triggered_title: "The agent can't help with this topic",
+  guardrail_triggered_description: "Start a new conversation to continue.",
   queue_timed_out: "All agents are still busy. Please try again later.",
   copy_id: "Copy ID",
   initiate_feedback: "How was this conversation?",
