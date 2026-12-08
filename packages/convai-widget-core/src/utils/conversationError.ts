@@ -19,22 +19,33 @@ export type ConversationErrorCode =
 
 export interface ConversationError {
   code: ConversationErrorCode;
+  /** The server's own explanation, when it is worded for the visitor. */
+  reason?: string;
 }
 
-/** Why a conversation could not start, from what `startSession` threw. */
-export function getStartErrorCode(cause: unknown): ConversationErrorCode {
+// Sent with reasons worded for the visitor, such as a daily limit.
+const VISITOR_REASON_CLOSE_CODE = 4300;
+
+export function getStartError(cause: unknown): ConversationError {
   if (cause instanceof DOMException) {
     // The errors `getUserMedia` rejects with
     switch (cause.name) {
       // Denied by the visitor, the browser, the OS or the embedding page
       case "NotAllowedError":
-        return "microphone_blocked";
+        return { code: "microphone_blocked" };
       case "NotFoundError":
-        return "microphone_not_found";
+        return { code: "microphone_not_found" };
       // Usually held by another app
       case "NotReadableError":
-        return "microphone_unavailable";
+        return { code: "microphone_unavailable" };
     }
+  }
+  if (
+    cause instanceof SessionConnectionError &&
+    cause.closeCode === VISITOR_REASON_CLOSE_CODE &&
+    cause.closeReason
+  ) {
+    return { code: "start_failed", reason: cause.closeReason };
   }
   if (
     !navigator.onLine ||
@@ -43,30 +54,31 @@ export function getStartErrorCode(cause: unknown): ConversationErrorCode {
     // What LiveKit throws when it cannot reach its server
     (cause instanceof Error && cause.name === "ConnectionError")
   ) {
-    return "connection_failed";
+    return { code: "connection_failed" };
   }
-  return "start_failed";
+  return { code: "start_failed" };
 }
 
-/** Why a conversation that was under way got cut off. */
-export function getDisconnectErrorCode(
+export function getDisconnectError(
   details: Extract<DisconnectionDetails, { reason: "error" }>
-): ConversationErrorCode {
-  // Agents without the `guardrail_triggered` client event only say so in the
-  // close reason, e.g. "Conversation was stopped because the 'Prompt
-  // Injection' guardrail was triggered".
+): ConversationError {
+  // Without the `guardrail_triggered` client event, only the close reason
+  // says so.
   if (details.message.includes("guardrail was triggered")) {
-    return "guardrail_triggered";
+    return { code: "guardrail_triggered" };
   }
   if (details.context.type === "max_duration_exceeded") {
-    return "time_limit_reached";
+    return { code: "time_limit_reached" };
   }
   // Only the server gives a close reason; a dropped socket or WebRTC
   // connection has none.
   if (!details.closeReason) {
-    return "connection_lost";
+    return { code: "connection_lost" };
   }
-  return "conversation_failed";
+  if (details.closeCode === VISITOR_REASON_CLOSE_CODE) {
+    return { code: "conversation_failed", reason: details.closeReason };
+  }
+  return { code: "conversation_failed" };
 }
 
 const PRESENTATION: Record<
@@ -135,7 +147,7 @@ export function useConversationErrorText(error: ConversationError | null) {
 
   return {
     title: text[title],
-    description: text[description],
+    description: error?.reason ?? text[description],
     showConversationId:
       conversationId === "always" ||
       (conversationId === "if_enabled" && !!config.value.show_conversation_id),

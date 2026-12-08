@@ -905,6 +905,7 @@ describe("elevenlabs-convai", () => {
       agentId:
         | "unreachable"
         | "start_refused"
+        | "limit_reached"
         | "connection_lost"
         | "time_limit"
     ) {
@@ -939,9 +940,25 @@ describe("elevenlabs-convai", () => {
         .element(page.getByText("Please try again in a moment."))
         .toBeInTheDocument();
       await expect
-        .element(page.getByText("Missing required dynamic variables"))
+        .element(page.getByText("Invalid configuration"))
         .not.toBeInTheDocument();
       expect(title.element().parentElement?.textContent).not.toContain("ID:");
+    });
+
+    it("should show the server's reason when it is worded for the visitor", async () => {
+      await startCall("limit_reached");
+
+      await expect
+        .element(page.getByText("An error occurred"))
+        .toBeInTheDocument();
+      await expect
+        .element(
+          page.getByText("This agent has reached its daily conversation limit.")
+        )
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByText("Please try again in a moment."))
+        .not.toBeInTheDocument();
     });
 
     it("should say when the connection was lost", async () => {

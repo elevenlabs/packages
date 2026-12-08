@@ -1,8 +1,8 @@
 import { SessionConnectionError } from "@elevenlabs/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getDisconnectErrorCode, getStartErrorCode } from "./conversationError";
+import { getDisconnectError, getStartError } from "./conversationError";
 
-describe("getStartErrorCode", () => {
+describe("getStartError", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
@@ -12,7 +12,7 @@ describe("getStartErrorCode", () => {
     ["NotFoundError", "microphone_not_found"],
     ["NotReadableError", "microphone_unavailable"],
   ])("recognizes a %s from the browser", (name, code) => {
-    expect(getStartErrorCode(new DOMException("", name))).toBe(code);
+    expect(getStartError(new DOMException("", name))).toEqual({ code });
   });
 
   it("recognizes a connection that could not be made", () => {
@@ -20,57 +20,70 @@ describe("getStartErrorCode", () => {
     livekitError.name = "ConnectionError";
 
     expect(
-      getStartErrorCode(
+      getStartError(
         new SessionConnectionError(
           "The connection was closed due to a socket error."
         )
       )
-    ).toBe("connection_failed");
+    ).toEqual({ code: "connection_failed" });
     expect(
-      getStartErrorCode(
+      getStartError(
         new SessionConnectionError(
           "Connection closed unexpectedly before session could be established.",
           { closeCode: 1006 }
         )
       )
-    ).toBe("connection_failed");
-    expect(getStartErrorCode(livekitError)).toBe("connection_failed");
+    ).toEqual({ code: "connection_failed" });
+    expect(getStartError(livekitError)).toEqual({ code: "connection_failed" });
   });
 
   it("blames the connection for any failure while offline", () => {
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
 
-    expect(getStartErrorCode(new Error("Failed to fetch"))).toBe(
-      "connection_failed"
-    );
+    expect(getStartError(new Error("Failed to fetch"))).toEqual({
+      code: "connection_failed",
+    });
   });
 
   it("does not blame the connection when the server refused with a reason", () => {
     expect(
-      getStartErrorCode(
-        new SessionConnectionError("Missing required dynamic variables", {
+      getStartError(
+        new SessionConnectionError("Invalid configuration", {
           closeCode: 1008,
-          closeReason: "Missing required dynamic variables",
+          closeReason: "Invalid configuration",
         })
       )
-    ).toBe("start_failed");
+    ).toEqual({ code: "start_failed" });
+  });
+
+  it("keeps the reason of a refusal worded for the visitor", () => {
+    const reason = "This agent has reached its daily conversation limit.";
+
+    expect(
+      getStartError(
+        new SessionConnectionError(reason, {
+          closeCode: 4300,
+          closeReason: reason,
+        })
+      )
+    ).toEqual({ code: "start_failed", reason });
   });
 
   it("falls back to a general failure", () => {
     const sameNameElsewhere = new Error("Agent not found");
     sameNameElsewhere.name = "NotFoundError";
 
-    expect(getStartErrorCode(new DOMException("", "AbortError"))).toBe(
-      "start_failed"
-    );
-    expect(getStartErrorCode(sameNameElsewhere)).toBe("start_failed");
-    expect(getStartErrorCode(undefined)).toBe("start_failed");
+    expect(getStartError(new DOMException("", "AbortError"))).toEqual({
+      code: "start_failed",
+    });
+    expect(getStartError(sameNameElsewhere)).toEqual({ code: "start_failed" });
+    expect(getStartError(undefined)).toEqual({ code: "start_failed" });
   });
 });
 
-describe("getDisconnectErrorCode", () => {
+describe("getDisconnectError", () => {
   const serverClosedWith = (closeReason: string, closeCode = 1008) =>
-    getDisconnectErrorCode({
+    getDisconnectError({
       reason: "error",
       message: closeReason,
       context: { type: "close", code: closeCode, reason: closeReason },
@@ -83,17 +96,17 @@ describe("getDisconnectErrorCode", () => {
     "Conversation was stopped because the 'Prompt Injection' guardrail was triggered",
     "Conversation was stopped because the 'No refunds' custom guardrail was triggered",
   ])("recognizes the guardrail close reason %s", reason => {
-    expect(serverClosedWith(reason)).toBe("guardrail_triggered");
+    expect(serverClosedWith(reason)).toEqual({ code: "guardrail_triggered" });
   });
 
   it("recognizes the time limit the SDK ends the session for", () => {
     expect(
-      getDisconnectErrorCode({
+      getDisconnectError({
         reason: "error",
         message: "Max call duration exceeded",
         context: { type: "max_duration_exceeded" },
       })
-    ).toBe("time_limit_reached");
+    ).toEqual({ code: "time_limit_reached" });
   });
 
   it.each([
@@ -127,14 +140,23 @@ describe("getDisconnectErrorCode", () => {
       },
     ],
   ])("recognizes %s as a lost connection", (_name, details) => {
-    expect(getDisconnectErrorCode({ reason: "error", ...details })).toBe(
-      "connection_lost"
-    );
+    expect(getDisconnectError({ reason: "error", ...details })).toEqual({
+      code: "connection_lost",
+    });
+  });
+
+  it("keeps the reason of a close worded for the visitor", () => {
+    const reason = "This agent has reached its daily conversation limit.";
+
+    expect(serverClosedWith(reason, 4300)).toEqual({
+      code: "conversation_failed",
+      reason,
+    });
   });
 
   it("falls back to a general failure for other server reasons", () => {
-    expect(serverClosedWith("Failed to generate a response", 1002)).toBe(
-      "conversation_failed"
-    );
+    expect(serverClosedWith("Server error", 1011)).toEqual({
+      code: "conversation_failed",
+    });
   });
 });

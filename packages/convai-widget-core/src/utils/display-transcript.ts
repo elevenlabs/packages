@@ -36,6 +36,7 @@ export type DisplayTranscriptEntry =
   | {
       type: "error";
       code: ConversationErrorCode;
+      reason?: string;
       conversationIndex: number;
     }
   | {

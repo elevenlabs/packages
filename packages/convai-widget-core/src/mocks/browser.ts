@@ -51,7 +51,6 @@ const TEXT_CHAT_CONFIG: WidgetConfig = {
   first_message: "",
 };
 
-// The reason xi closes with when a guardrail stops a conversation.
 const GUARDRAIL_CLOSE_REASON =
   "Conversation was stopped because the 'Prompt Injection' guardrail was triggered";
 
@@ -74,17 +73,13 @@ export const AGENTS = {
     use_rtc: true,
   },
   fail: BASIC_CONFIG,
-  // The socket closes before the conversation starts, without a reason.
   unreachable: BASIC_CONFIG,
-  // The server refuses to start the conversation and says why.
   start_refused: BASIC_CONFIG,
-  // The socket drops mid-conversation without a reason.
+  limit_reached: BASIC_CONFIG,
   connection_lost: BASIC_CONFIG,
-  // The server reports that the call hit its maximum duration.
   time_limit: BASIC_CONFIG,
-  // A guardrail stops the conversation and the socket closes with its reason.
   guardrail: BASIC_CONFIG,
-  // Stopped the same way, but only the client event says a guardrail did it.
+  // Only the client event says a guardrail stopped the conversation.
   guardrail_event: BASIC_CONFIG,
   // Held in the concurrency wait queue and never admitted.
   queued: BASIC_CONFIG,
@@ -578,7 +573,6 @@ const codeBlock = true;
       },
     },
   },
-  // Greets with buttons before a call, then times out in the wait queue.
   queue_timeout_greeting: {
     ...BASIC_CONFIG,
     text_only: false,
@@ -909,11 +903,15 @@ export const Worker = setupWorker(
         client.close(1006);
         return;
       }
-      if (agentId === "start_refused") {
+      if (agentId === "limit_reached") {
         client.close(
-          1008,
-          "Missing required dynamic variables in first message"
+          4300,
+          "This agent has reached its daily conversation limit."
         );
+        return;
+      }
+      if (agentId === "start_refused") {
+        client.close(1008, "Invalid configuration");
         return;
       }
       if (
@@ -969,7 +967,7 @@ export const Worker = setupWorker(
         })
       );
       if (agentId === "queue_timeout_greeting") {
-        // Like xi, the agent says nothing while the caller is held in the queue.
+        // No greeting is sent while the caller is held in the queue.
         client.send(
           JSON.stringify({
             type: "queue_status",
