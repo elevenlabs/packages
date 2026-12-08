@@ -1,6 +1,26 @@
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
 
+const browser = () => ({
+  enabled: true,
+  instances: [
+    {
+      browser: "chromium" as const,
+      provider: playwright({
+        launchOptions: {
+          args: [
+            "--use-fake-device-for-media-stream",
+            "--use-fake-ui-for-media-stream",
+          ],
+        },
+        contextOptions: {
+          permissions: ["microphone"],
+        },
+      }),
+    },
+  ],
+});
+
 export default defineConfig({
   test: {
     projects: [
@@ -13,6 +33,7 @@ export default defineConfig({
             "src/index.test.ts",
             "src/utils/input.test.ts",
             "src/utils/selfHostedWorklets.test.ts",
+            "src/playbackPitch.test.ts",
           ],
         },
       },
@@ -24,25 +45,14 @@ export default defineConfig({
             "src/utils/input.test.ts",
             "src/utils/selfHostedWorklets.test.ts",
           ],
-          browser: {
-            enabled: true,
-            instances: [
-              {
-                browser: "chromium",
-                provider: playwright({
-                  launchOptions: {
-                    args: [
-                      "--use-fake-device-for-media-stream",
-                      "--use-fake-ui-for-media-stream",
-                    ],
-                  },
-                  contextOptions: {
-                    permissions: ["microphone"],
-                  },
-                }),
-              },
-            ],
-          },
+          browser: browser(),
+        },
+      },
+      {
+        test: {
+          name: "Playback pitch tests",
+          include: ["src/playbackPitch.test.ts"],
+          browser: browser(),
         },
       },
     ],
