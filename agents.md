@@ -26,6 +26,17 @@ pnpm exec vitest --browser.headless src/conversation/ConversationClientTools.tes
 
 Always pass `--browser.headless` to avoid launching a visible browser window.
 
+### Playback pitch tests
+
+`packages/client/src/playbackPitch.test.ts` streams a tone through the web output pipeline and checks for dropouts and pitch drift. It plays real-time audio for about 70 seconds and is unreliable on shared CI runners, so it only runs when `PLAYBACK_PITCH_TESTS` is set:
+
+```sh
+cd packages/client
+PLAYBACK_PITCH_TESTS=1 pnpm exec vitest run --browser.headless --project "Playback pitch tests"
+```
+
+Run it when changing the output pipeline: `output.ts`, the audio worklets or resampling.
+
 ## Changesets
 
 When changing a published package in a way that should trigger a release, add a
