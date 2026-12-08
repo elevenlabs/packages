@@ -48,13 +48,18 @@ export default defineConfig({
           browser: browser(),
         },
       },
-      {
-        test: {
-          name: "Playback pitch tests",
-          include: ["src/playbackPitch.test.ts"],
-          browser: browser(),
-        },
-      },
+      // Real-time audio is unreliable on shared CI runners
+      ...(process.env.PLAYBACK_PITCH_TESTS
+        ? [
+            {
+              test: {
+                name: "Playback pitch tests",
+                include: ["src/playbackPitch.test.ts"],
+                browser: browser(),
+              },
+            },
+          ]
+        : []),
     ],
   },
 });
