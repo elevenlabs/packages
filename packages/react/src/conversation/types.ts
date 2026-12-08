@@ -43,6 +43,7 @@ export type HookCallbacks = Pick<
   | "onAgentChatResponsePart"
   | "onAgentReasoningResponsePart"
   | "onAgentResponseCorrection"
+  | "onAgentResponseMetadata"
   | "onRichContent"
   | "onAudioAlignment"
   | "onAudioAlignmentPlayback"
