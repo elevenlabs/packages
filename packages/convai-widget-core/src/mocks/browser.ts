@@ -578,6 +578,25 @@ const codeBlock = true;
       },
     },
   },
+  // Greets with buttons before a call, then times out in the wait queue.
+  queue_timeout_greeting: {
+    ...BASIC_CONFIG,
+    text_only: false,
+    supports_text_only: true,
+    transcript_enabled: true,
+    text_input_enabled: true,
+    terms_html: undefined,
+    default_expanded: true,
+    first_message: "Welcome message",
+    first_message_rich_content: {
+      component: "buttons",
+      props: {
+        buttons: [
+          { type: "message", label: "Track my order", message: "Track" },
+        ],
+      },
+    },
+  },
   voice_rich_content: {
     ...BASIC_CONFIG,
     supports_text_only: false,
@@ -949,6 +968,25 @@ export const Worker = setupWorker(
           },
         })
       );
+      if (agentId === "queue_timeout_greeting") {
+        // Like xi, the agent says nothing while the caller is held in the queue.
+        client.send(
+          JSON.stringify({
+            type: "queue_status",
+            queue_status_event: { status: "waiting" },
+          })
+        );
+        await new Promise(resolve => setTimeout(resolve, 1000));
+        client.send(
+          JSON.stringify({
+            type: "queue_status",
+            queue_status_event: { status: "timed_out" },
+          })
+        );
+        await new Promise(resolve => setTimeout(resolve, 400));
+        client.close(3008, "too many concurrent connections");
+        return;
+      }
       // The widget sends a typed message 100ms after the handshake, so reply
       // listeners go on before the awaited setup below can push past that.
       if (

@@ -89,13 +89,18 @@ export function Sheet({ open, onClose }: SheetProps) {
 
     if (isConversationTextOnly.value) return message;
 
+    // A greeting above "all agents are busy" reads as the agent answering. It
+    // stays when the visitor already replied to it in a text chat.
+    const timedOutUnanswered =
+      transcript.value.at(-1)?.type === "queue_timeout" &&
+      transcript.value.every(entry => entry.type !== "message");
+
     const showFirstMessage =
       isDisconnected.value &&
       config.value.supports_text_only &&
       textInputEnabled.value &&
-      transcript.value.every(
-        entry => entry.type !== "message" || entry.isText
-      );
+      !timedOutUnanswered &&
+      transcript.value.every(entry => entry.type !== "message" || entry.isText);
 
     return showFirstMessage ? message : undefined;
   });
@@ -135,8 +140,7 @@ export function Sheet({ open, onClose }: SheetProps) {
   );
   // Beside the call pane, the conversation's state shows under its orb
   const showStatusLabel = useComputed(
-    () =>
-      showTranscript.value && !isDisconnected.value && !showSpeechPane.value
+    () => showTranscript.value && !isDisconnected.value && !showSpeechPane.value
   );
 
   const showLanguageSelector = useComputed(

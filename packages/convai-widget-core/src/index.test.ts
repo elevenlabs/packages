@@ -1216,6 +1216,50 @@ describe("elevenlabs-convai", () => {
         .toBeInTheDocument();
     });
 
+    it("does not bring the greeting back when a call times out in the queue", async () => {
+      setupWebComponent({
+        "agent-id": "queue_timeout_greeting",
+        variant: "compact",
+      });
+      const greeting = page.getByText("Welcome message");
+      const quickReply = page.getByRole("button", { name: "Track my order" });
+      await expect.element(greeting).toBeInTheDocument();
+      await expect.element(quickReply).toBeInTheDocument();
+
+      await page.getByRole("button", { name: "Start a call" }).click();
+
+      await expect
+        .element(
+          page.getByText("All agents are still busy. Please try again later.")
+        )
+        .toBeInTheDocument();
+      await expect.element(greeting).not.toBeInTheDocument();
+      await expect.element(quickReply).not.toBeInTheDocument();
+    });
+
+    it("keeps the greeting the visitor replied to when a chat times out in the queue", async () => {
+      setupWebComponent({
+        "agent-id": "queue_timeout_greeting",
+        variant: "compact",
+      });
+      await page
+        .getByRole("textbox", { name: "Text message input" })
+        .fill("Where is my order?");
+      await userEvent.keyboard("{Enter}");
+
+      await expect
+        .element(
+          page.getByText("All agents are still busy. Please try again later.")
+        )
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByText("Welcome message"))
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByText("Where is my order?"))
+        .toBeInTheDocument();
+    });
+
     it("shows a friendly message when the queue wait times out", async () => {
       setupWebComponent({
         "agent-id": "queue_timeout",

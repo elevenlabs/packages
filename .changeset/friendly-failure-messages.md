@@ -10,5 +10,6 @@ Explain every conversation failure in plain language instead of showing the raw 
 - A persistent chat stopped by a guardrail or the time limit now ends with its message instead of pausing without one.
 - Any other failure shows "An error occurred. Please try again in a moment."
 - A failed file upload no longer shows the browser's error text.
+- A call that times out in the wait queue no longer brings the greeting and its buttons back above the "all agents are busy" message.
 
 Adds the text contents keys `guardrail_triggered_title`, `connection_failed_title`, `connection_lost_title` and `time_limit_reached_title`, each with a matching `_description`, and `error_occurred_description`.
