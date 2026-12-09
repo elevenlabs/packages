@@ -1350,11 +1350,14 @@ function useConversationSetup() {
       getOutputVolume: () => {
         return conversationRef.current?.getOutputVolume() ?? 0;
       },
+      // Mode effects run inside the SDK's disconnect, so skip a closed conversation
       setVolume: (volume: number) => {
-        conversationRef.current?.setVolume({ volume });
+        const conversation = conversationRef.current;
+        if (conversation?.isOpen()) conversation.setVolume({ volume });
       },
       setMicMuted: (muted: boolean) => {
-        conversationRef.current?.setMicMuted(muted);
+        const conversation = conversationRef.current;
+        if (conversation?.isOpen()) conversation.setMicMuted(muted);
       },
       sendFeedback: (like: boolean) => {
         conversationRef.current?.sendFeedback(like);
