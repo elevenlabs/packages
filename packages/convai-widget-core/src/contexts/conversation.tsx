@@ -45,7 +45,8 @@ import {
 import { SpeechReveal } from "../utils/speechReveal";
 import { AgentThinking } from "../utils/agentThinking";
 import {
-  getConversationErrorCode,
+  getDisconnectError,
+  getStartError,
   type ConversationError,
   type ConversationErrorCode,
 } from "../utils/conversationError";
@@ -129,8 +130,8 @@ export type TranscriptEntry =
     }
   | {
       type: "error";
-      message: string;
-      code?: ConversationErrorCode;
+      code: ConversationErrorCode;
+      reason?: string;
       conversationIndex: number;
     }
   | {
@@ -655,6 +656,8 @@ function useConversationSetup() {
         // A refusal before this start returns retries once the start settles.
         let started = false;
         let refusedBeforeStart = false;
+        // A WebRTC call closes without a reason, so this event is the only signal.
+        let guardrailTriggered = false;
         if (resume || navigationResume) {
           // The stored conversation was started behind the terms gate, so a
           // resume does not ask again.
@@ -1063,6 +1066,9 @@ function useConversationSetup() {
               setAgentTyping(false);
               isExternalAgentMode.value = false;
             },
+            onGuardrailTriggered: () => {
+              guardrailTriggered = true;
+            },
             // The SDK forwards unhandled server events to onDebug.
             // TODO: drop this narrowing once the SDK handles queue_status
             // explicitly (planned after the queue protocol is finalized).
@@ -1084,7 +1090,19 @@ function useConversationSetup() {
               const queueTimedOut =
                 details.reason === "error" &&
                 queueStatus.peek() === "timed_out";
-              if (isFinalDisconnect(details)) {
+              let failure: ConversationError | null = null;
+              if (guardrailTriggered && details.reason !== "user") {
+                failure = { code: "guardrail_triggered" };
+              } else if (details.reason === "error" && !queueTimedOut) {
+                failure = getDisconnectError(details);
+              }
+              // A guardrail or the time limit ends the conversation, so there
+              // is nothing to resume.
+              if (
+                isFinalDisconnect(details) ||
+                failure?.code === "guardrail_triggered" ||
+                failure?.code === "time_limit_reached"
+              ) {
                 storedSession.clear();
               }
               receivedFirstMessageRef.current = false;
@@ -1121,15 +1139,15 @@ function useConversationSetup() {
               }
               transcript.value = [
                 ...transcript.peek(),
-                queueTimedOut
+                failure
                   ? {
-                      type: "queue_timeout",
+                      type: "error",
+                      ...failure,
                       conversationIndex: conversationIndex.peek(),
                     }
-                  : details.reason === "error"
+                  : queueTimedOut
                     ? {
-                        type: "error",
-                        message: details.message,
+                        type: "queue_timeout",
                         conversationIndex: conversationIndex.peek(),
                       }
                     : {
@@ -1139,8 +1157,10 @@ function useConversationSetup() {
                       },
               ];
               conversationIndex.value++;
+              if (failure) {
+                error.value = failure;
+              }
               if (details.reason === "error" && !queueTimedOut) {
-                error.value = { message: details.message };
                 console.error(
                   "[ConversationalAI] Disconnected due to an error:",
                   details.message
@@ -1236,24 +1256,17 @@ function useConversationSetup() {
               },
             ];
           } else {
-            let message = "Could not start a conversation.";
-            if (e instanceof CloseEvent) {
-              message = e.reason || message;
-            } else if (e instanceof Error) {
-              message = e.message || message;
-            }
-            const code = getConversationErrorCode(e);
+            const failure = getStartError(e);
             console.error(
               "[ConversationalAI] Could not start a conversation:",
               e
             );
-            error.value = { message, code };
+            error.value = failure;
             transcript.value = [
               ...transcript.value,
               {
                 type: "error",
-                message,
-                code,
+                ...failure,
                 conversationIndex: conversationIndex.peek(),
               },
             ];
