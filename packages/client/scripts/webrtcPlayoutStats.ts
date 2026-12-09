@@ -31,7 +31,8 @@ const livekitUrl = process.env.ELEVENLABS_LIVEKIT_URL;
 assert(apiKey, "Set ELEVENLABS_API_KEY");
 assert(agentId, "Set ELEVENLABS_AGENT_ID");
 
-const HARNESS_URL = "https://playout-harness.test/";
+// Never fetched: page.route serves it, so the page gets a secure context for getUserMedia
+const HARNESS_URL = "https://playout-harness.elevenlabs.io/";
 const STAT_FIELDS = [
   "packetsReceived",
   "packetsLost",
