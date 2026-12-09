@@ -38,6 +38,13 @@ export function ConversationModeProvider({
     setVolume(isTextMode ? 0 : 1);
   });
 
+  // Each conversation starts in voice mode, matching how a call connects
+  useSignalEffect(() => {
+    if (isDisconnected.value) {
+      mode.value = "voice";
+    }
+  });
+
   const value = useMemo(
     () => ({
       mode: computed(() => mode.value),

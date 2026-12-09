@@ -642,6 +642,12 @@ describe("elevenlabs-convai", () => {
     await expect
       .element(page.getByText("Switched to text mode"))
       .toBeInTheDocument();
+
+    await page.getByRole("button", { name: "End", exact: true }).click();
+    await page.getByRole("button", { name: "Start a call" }).click();
+
+    await expect.element(voice).toHaveAttribute("aria-pressed", "true");
+    await expect.element(textButton).toHaveAttribute("aria-pressed", "false");
   });
 
   describe("first message rich content in a voice call", () => {
