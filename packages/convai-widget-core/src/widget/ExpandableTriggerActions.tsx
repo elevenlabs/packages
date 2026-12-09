@@ -129,7 +129,7 @@ export function ExpandableTriggerActions({
         visible={!conversationTextOnly.value && collapsedConnected}
         className="p-1"
       >
-        <TriggerMuteButton />
+        <TriggerMuteButton showLevel />
       </SizeTransition>
 
       {/* Disconnected launcher entry points. */}

@@ -373,7 +373,10 @@ function SheetButtons({
         />
       </SizeTransition>
       <SizeTransition visible={showMuteButton.value}>
-        <TriggerMuteButton className="pointer-events-auto bg-base text-base-primary hover:bg-base-hover active:bg-base-active" />
+        <TriggerMuteButton
+          showLevel
+          className="pointer-events-auto bg-base text-base-primary hover:bg-base-hover active:bg-base-active"
+        />
       </SizeTransition>
       <div className="grow" />
       <SizeTransition visible={showCallButton.value} className="pr-1.5">
