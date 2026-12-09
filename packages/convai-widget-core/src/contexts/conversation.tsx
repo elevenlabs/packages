@@ -24,6 +24,7 @@ import { useTerms } from "./terms";
 import {
   useFirstMessage,
   useFirstMessageRichContent,
+  useStripFirstMessageAudioTags,
   useWidgetConfig,
 } from "./widget-config";
 import type { FirstMessageRichContent } from "../types/config";
@@ -32,6 +33,7 @@ import { useShadowHost } from "./shadow-host";
 import {
   configurePersistentSession,
   createStoredSession,
+  historyToTranscript,
   isFinalDisconnect,
   isPersistentSessionRefused,
 } from "../utils/persistentSession";
@@ -499,6 +501,7 @@ function useConversationSetup() {
   const widgetConfig = useWidgetConfig();
   const firstMessage = useFirstMessage();
   const firstMessageRichContent = useFirstMessageRichContent();
+  const stripFirstMessageAudioTags = useStripFirstMessageAudioTags();
   const terms = useTerms();
   const config = useSessionConfig();
 
@@ -811,25 +814,10 @@ function useConversationSetup() {
               // Replayed rows predate everything this segment has added, such
               // as the message that triggered the resume.
               transcript.value = [
-                ...rows.map(
-                  ({ role, text, rich_content }): TranscriptEntry =>
-                    rich_content
-                      ? {
-                          type: "rich_content",
-                          component: rich_content.component,
-                          props: rich_content.props,
-                          richContentId: rich_content.rich_content_id,
-                          // No turn speaks under 0, so the card is never held back.
-                          eventId: 0,
-                          conversationIndex: conversationIndex.peek(),
-                        }
-                      : {
-                          type: "message",
-                          role,
-                          message: text,
-                          isText: true,
-                          conversationIndex: conversationIndex.peek(),
-                        }
+                ...historyToTranscript(
+                  rows,
+                  conversationIndex.peek(),
+                  !!firstMessage.peek() && stripFirstMessageAudioTags.peek()
                 ),
                 ...transcript.peek(),
               ];

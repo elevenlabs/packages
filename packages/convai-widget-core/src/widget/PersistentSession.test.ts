@@ -12,7 +12,8 @@ function mountPersistentWidget(
   agentId:
     | "persistent_session"
     | "persistent_session_disabled"
-    | "persistent_session_terms" = "persistent_session"
+    | "persistent_session_terms"
+    | "persistent_session_audio_tags" = "persistent_session"
 ) {
   return setupWebComponent({
     "agent-id": agentId,
@@ -128,6 +129,37 @@ describe("Persistent sessions", () => {
       "Thanks",
       "You said: Thanks",
     ]);
+  });
+
+  it("replays a voice-capable agent's greeting without its audio tags", async () => {
+    const greeting = () =>
+      page.getByText("Hello there! How can I help you today?", { exact: true });
+    const assertGreetingWithoutTags = async () => {
+      await expect.element(greeting()).toBeInTheDocument();
+      expect(greeting().all()).toHaveLength(1);
+      expect(page.getByText(/\[happy\]/).all()).toHaveLength(0);
+    };
+
+    const firstMount = mountPersistentWidget("persistent_session_audio_tags");
+    await sendMessage("Where is my parcel?");
+    await assertGreetingWithoutTags();
+
+    firstMount.remove();
+    const secondMount = mountPersistentWidget("persistent_session_audio_tags");
+    await expect
+      .element(page.getByText("You said: Where is my parcel?"))
+      .toBeInTheDocument();
+    await assertGreetingWithoutTags();
+
+    await sendMessage("Thanks");
+    await assertGreetingWithoutTags();
+
+    secondMount.remove();
+    mountPersistentWidget("persistent_session_audio_tags");
+    await expect
+      .element(page.getByText("You said: Thanks"))
+      .toBeInTheDocument();
+    await assertGreetingWithoutTags();
   });
 
   it("replays the rich content the agent showed after a reload", async () => {

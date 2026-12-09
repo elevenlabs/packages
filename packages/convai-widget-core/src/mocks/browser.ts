@@ -529,6 +529,12 @@ const codeBlock = true;
     text_only: false,
     supports_text_only: true,
   },
+  persistent_session_audio_tags: {
+    ...PERSISTENT_SESSION_AGENT,
+    text_only: false,
+    supports_text_only: true,
+    first_message: "[happy] Hello there! [excited] How can I help you today?",
+  },
   // No terms_key, so acceptance only lives in memory and a reload would ask
   // again.
   persistent_session_terms: {
@@ -1012,6 +1018,7 @@ export const Worker = setupWorker(
         agentId === "persistent_session" ||
         agentId === "persistent_session_disabled" ||
         agentId === "persistent_session_voice" ||
+        agentId === "persistent_session_audio_tags" ||
         agentId === "persistent_session_terms"
       ) {
         const rows = persistentConversation?.rows;
@@ -1140,7 +1147,8 @@ export const Worker = setupWorker(
       const isTextChat =
         config.text_only ||
         agentId === "text_and_voice" ||
-        agentId === "persistent_session_voice";
+        agentId === "persistent_session_voice" ||
+        agentId === "persistent_session_audio_tags";
       if (
         isTextChat &&
         agentId !== "end_call_test" &&
@@ -1165,6 +1173,7 @@ export const Worker = setupWorker(
         agentId !== "persistent_session" &&
         agentId !== "persistent_session_disabled" &&
         agentId !== "persistent_session_voice" &&
+        agentId !== "persistent_session_audio_tags" &&
         agentId !== "persistent_session_terms" &&
         agentId !== "agent_attachments" &&
         agentId !== "product_carousel" &&

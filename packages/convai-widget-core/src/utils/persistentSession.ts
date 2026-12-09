@@ -1,10 +1,13 @@
 import { signal, type ReadonlySignal } from "@preact/signals";
 import {
   SessionConnectionError,
+  type Callbacks,
   type DisconnectionDetails,
   type SessionConfig,
 } from "@elevenlabs/client";
+import type { TranscriptEntry } from "../contexts/conversation";
 import { agentIdOf } from "./agentId";
+import { stripAudioTags } from "./stripAudioTags";
 
 const STORAGE_KEY_PREFIX = "elevenlabs_convai_persistent_session_";
 
@@ -24,6 +27,40 @@ export function isFinalDisconnect(details: DisconnectionDetails): boolean {
     (details.reason === "agent" && details.context?.type === "end_call") ||
     (details.reason === "error" &&
       details.closeCode === PERSISTENT_SESSION_REFUSED_CLOSE_CODE)
+  );
+}
+
+type ConversationHistory = Parameters<
+  NonNullable<Callbacks["onConversationHistory"]>
+>[0];
+
+export function historyToTranscript(
+  rows: ConversationHistory["rows"],
+  conversationIndex: number,
+  stripGreetingAudioTags: boolean
+): TranscriptEntry[] {
+  return rows.map(({ index, role, text, rich_content }) =>
+    rich_content
+      ? {
+          type: "rich_content",
+          component: rich_content.component,
+          props: rich_content.props,
+          richContentId: rich_content.rich_content_id,
+          // No turn speaks under 0, so the card is never held back.
+          eventId: 0,
+          conversationIndex,
+        }
+      : {
+          type: "message",
+          role,
+          // Row 0 is the greeting; a truncated history starts at a later row.
+          message:
+            stripGreetingAudioTags && index === 0 && role === "agent"
+              ? stripAudioTags(text)
+              : text,
+          isText: true,
+          conversationIndex,
+        }
   );
 }
 

@@ -290,6 +290,15 @@ export function useTextOnly() {
   );
 }
 
+// Voice-capable agents write first_message for TTS, so its text copy drops the
+// audio tags the way voice bubbles do. Text-only widgets keep them.
+export function useStripFirstMessageAudioTags() {
+  const textOnly = useTextOnly();
+  const config = useWidgetConfig();
+
+  return useComputed(() => !textOnly.value && !!config.value.strip_audio_tags);
+}
+
 export function useIsConversationTextOnly() {
   const textOnly = useTextOnly();
   const { conversationTextOnly } = useConversation();
