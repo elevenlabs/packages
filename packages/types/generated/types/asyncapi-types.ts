@@ -201,6 +201,7 @@ export interface ConversationConfigOverrideTts {
   speed?: number;
   similarity_boost?: number;
   clone_strength?: number;
+  gain_db?: number;
   pronunciation_dictionary_locators?: ConversationConfigOverrideTtsPronunciationDictionaryLocatorsItem[];
   supported_voices?: ConversationConfigOverrideTtsSupportedVoicesItem[];
 }
@@ -231,6 +232,7 @@ export interface ConversationConfigOverrideTtsSupportedVoicesItem {
   speed?: number;
   similarity_boost?: number;
   clone_strength?: number;
+  gain_db?: number;
 }
 
 export type ConversationConfigOverrideTtsSupportedVoicesItemModelFamily =

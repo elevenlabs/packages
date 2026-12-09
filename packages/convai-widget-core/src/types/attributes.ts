@@ -34,6 +34,7 @@ export const CustomAttributeList = [
   "override-stability",
   "override-similarity-boost",
   "override-clone-strength",
+  "override-gain-db",
   "override-first-message",
   "override-language",
   "override-voice-id",
