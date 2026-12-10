@@ -1026,9 +1026,16 @@ describe("Connection Types", () => {
       );
 
       // Should attempt WebRTC (which fetches a conversation token)
-      await expect(createConnection(config)).rejects.toThrow(
+      const result = createConnection(config);
+      await expect(result).rejects.toThrow(
         "Failed to fetch conversation token for agent test-agent"
       );
+      // The original failure stays reachable for debugging.
+      await expect(result).rejects.toMatchObject({
+        cause: expect.objectContaining({
+          message: expect.stringContaining("ElevenLabs API returned 404"),
+        }),
+      });
 
       vi.unstubAllGlobals();
     });
