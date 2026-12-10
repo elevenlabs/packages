@@ -1770,6 +1770,12 @@ components:
           minimum: 0
           maximum: 1
           description: Clone strength (0-1) for v4 voices fine-tuned with a professional voice clone
+        gain_db:
+          type: number
+          nullable: true
+          minimum: -12
+          maximum: 12
+          description: Gain in dB (-12 to 12) applied to the agent's voice
         pronunciation_dictionary_locators:
           type: array
           nullable: true
@@ -1830,6 +1836,10 @@ components:
           type: number
           minimum: 0
           maximum: 1
+        gain_db:
+          type: number
+          minimum: -12
+          maximum: 12
 
     TurnConfigOverride:
       type: object

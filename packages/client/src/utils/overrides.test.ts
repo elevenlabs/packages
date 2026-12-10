@@ -162,6 +162,19 @@ describe("constructOverrides", () => {
     expect(event.conversation_config_override?.tts?.clone_strength).toBe(0.4);
   });
 
+  it("maps tts gainDb to gain_db in conversation_config_override", () => {
+    const event = constructOverrides({
+      agentId: "agent_123",
+      overrides: {
+        tts: {
+          gainDb: -3.5,
+        },
+      },
+    });
+
+    expect(event.conversation_config_override?.tts?.gain_db).toBe(-3.5);
+  });
+
   it("forwards prompt knowledge_base and tool overrides unchanged", () => {
     const prompt: ConversationConfigOverrideAgentPrompt = {
       prompt: "You are a helpful assistant.",

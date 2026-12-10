@@ -57,6 +57,7 @@ export function constructOverrides(
         stability: config.overrides.tts?.stability,
         similarity_boost: config.overrides.tts?.similarityBoost,
         clone_strength: config.overrides.tts?.cloneStrength,
+        gain_db: config.overrides.tts?.gainDb,
         pronunciation_dictionary_locators:
           config.overrides.tts?.pronunciationDictionaryLocators,
         supported_voices: config.overrides.tts?.supportedVoices,
