@@ -1,6 +1,6 @@
 import { useComputed, useSignalEffect } from "@preact/signals";
 import { useRef } from "preact/compat";
-import { Icon } from "../components/Icon";
+import { clsx } from "clsx";
 import { useAudioConfig } from "../contexts/audio-config";
 import { useConversation } from "../contexts/conversation";
 import { useConversationMode } from "../contexts/conversation-mode";
@@ -27,24 +27,28 @@ function toLevel(volume: number) {
   );
 }
 
-export function VoiceLevel() {
-  const { status, isWaitingForAgent, getInputVolume } = useConversation();
+export function useVoiceLevelVisible() {
+  const { status, isWaitingForAgent } = useConversation();
   const { isMuted } = useAudioConfig();
   const { isTextMode } = useConversationMode();
   const textOnly = useIsConversationTextOnly();
-  const reducedMotion = useReducedMotion();
-  const barRefs = useRef<(HTMLSpanElement | null)[]>([]);
-
-  const isVisible = useComputed(
+  return useComputed(
     () =>
       status.value === "connected" &&
       !isWaitingForAgent.value &&
       !textOnly.value &&
-      !isTextMode.value
+      !isTextMode.value &&
+      !isMuted.value
   );
-  const isAnimated = useComputed(
-    () => isVisible.value && !isMuted.value && !reducedMotion.value
-  );
+}
+
+export function VoiceLevel({ className }: { className?: string }) {
+  const { getInputVolume } = useConversation();
+  const isVisible = useVoiceLevelVisible();
+  const reducedMotion = useReducedMotion();
+  const barRefs = useRef<(HTMLSpanElement | null)[]>([]);
+
+  const isAnimated = useComputed(() => isVisible.value && !reducedMotion.value);
 
   useSignalEffect(() => {
     if (!isAnimated.value) return;
@@ -76,27 +80,22 @@ export function VoiceLevel() {
     };
   });
 
-  if (!isVisible.value) return null;
-
   return (
     <div
       aria-hidden={true}
-      className="flex items-center gap-[2px] h-3.5 shrink-0 text-base-subtle"
+      data-voice-level
+      className={clsx("flex items-center gap-[2px] h-3.5 shrink-0", className)}
     >
-      {isMuted.value ? (
-        <Icon name="mic-off" size="sm" />
-      ) : (
-        BAR_WEIGHTS.map((weight, i) => (
-          <span
-            key={i}
-            ref={el => {
-              barRefs.current[i] = el;
-            }}
-            style={{ transform: scaleY(restScale(weight)) }}
-            className="w-[3px] h-3.5 rounded-full bg-current"
-          />
-        ))
-      )}
+      {BAR_WEIGHTS.map((weight, i) => (
+        <span
+          key={i}
+          ref={el => {
+            barRefs.current[i] = el;
+          }}
+          style={{ transform: scaleY(restScale(weight)) }}
+          className="w-[3px] h-3.5 rounded-full bg-current"
+        />
+      ))}
     </div>
   );
 }

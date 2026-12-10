@@ -46,7 +46,7 @@ export function TriggerActions({ onDismiss }: TriggerActionsProps) {
       />
       <TriggerLanguageSelect visible={showTriggerLanguageSelector} />
       <SizeTransition visible={!isDisconnected.value} className="p-1">
-        <TriggerMuteButton />
+        <TriggerMuteButton showLevel />
       </SizeTransition>
       <SizeTransition visible={!!onDismiss} className="p-1">
         <DismissButton onDismiss={onDismiss} />
