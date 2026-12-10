@@ -825,6 +825,70 @@ describe("BaseConversation", () => {
     });
   });
 
+  describe("tentative_user_transcript events", () => {
+    const tentativeEvent = (userTranscript: string, eventId: number) => ({
+      type: "tentative_user_transcript" as const,
+      tentative_user_transcription_event: {
+        user_transcript: userTranscript,
+        event_id: eventId,
+      },
+    });
+
+    it("calls onTentativeUserTranscript with each interim transcript", async () => {
+      const onTentativeUserTranscript = vi.fn();
+      const onDebug = vi.fn();
+      const conversation = TestConversation.create({
+        onTentativeUserTranscript,
+        onDebug,
+      });
+
+      await conversation.receiveMessage(tentativeEvent("the quick", 3));
+      await conversation.receiveMessage(tentativeEvent("the quick brown", 3));
+
+      expect(onTentativeUserTranscript.mock.calls).toEqual([
+        [{ user_transcript: "the quick", event_id: 3 }],
+        [{ user_transcript: "the quick brown", event_id: 3 }],
+      ]);
+      expect(onDebug).not.toHaveBeenCalled();
+    });
+
+    it("does not report interim transcripts as messages", async () => {
+      const onMessage = vi.fn();
+      const conversation = TestConversation.create({
+        onMessage,
+        onTentativeUserTranscript: vi.fn(),
+      });
+
+      await conversation.receiveMessage(tentativeEvent("the quick", 3));
+
+      expect(onMessage).not.toHaveBeenCalled();
+    });
+
+    it("sends nothing back to the server", async () => {
+      const sendMessage = vi.fn();
+      const connection = {
+        ...noopConnection,
+        sendMessage,
+      } as unknown as BaseConnection;
+      const conversation = TestConversation.create(
+        { onTentativeUserTranscript: vi.fn() },
+        connection
+      );
+
+      await conversation.receiveMessage(tentativeEvent("the quick", 3));
+
+      expect(sendMessage).not.toHaveBeenCalled();
+    });
+
+    it("does not throw when no callback is provided", async () => {
+      const conversation = TestConversation.create({});
+
+      await expect(
+        conversation.receiveMessage(tentativeEvent("the quick", 3))
+      ).resolves.toBeUndefined();
+    });
+  });
+
   describe("context_usage events", () => {
     const contextUsageEvent = {
       type: "context_usage" as const,

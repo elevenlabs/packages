@@ -41,6 +41,7 @@ export type {
   VadScoreEvent,
   PingEvent,
   ContextUsageEvent,
+  TentativeUserTranscriptionEvent,
   AudioAlignmentEvent,
   AudioAlignmentPlaybackEvent,
 } from "./utils/events.js";

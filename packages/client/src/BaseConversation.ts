@@ -25,6 +25,7 @@ import type {
   ExternalAgentDisconnectedEvent,
   IncomingSocketEvent,
   InternalTentativeAgentResponseEvent,
+  TentativeUserTranscriptionEvent,
   InterruptionEvent,
   PingEvent,
   RichContentEvent,
@@ -356,6 +357,16 @@ export abstract class BaseConversation {
         message: event.user_transcription_event.user_transcript,
         event_id: event.user_transcription_event.event_id,
       });
+    }
+  }
+
+  protected handleTentativeUserTranscript(
+    event: TentativeUserTranscriptionEvent
+  ) {
+    if (this.options.onTentativeUserTranscript) {
+      this.options.onTentativeUserTranscript(
+        event.tentative_user_transcription_event
+      );
     }
   }
 
@@ -722,6 +733,10 @@ export abstract class BaseConversation {
       }
       case "user_transcript": {
         this.handleUserTranscript(parsedEvent);
+        return;
+      }
+      case "tentative_user_transcript": {
+        this.handleTentativeUserTranscript(parsedEvent);
         return;
       }
       case "internal_tentative_agent_response": {
