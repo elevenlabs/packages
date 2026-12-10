@@ -29,6 +29,7 @@ export function SessionConfigProvider({
   const overrideStability = useAttribute("override-stability");
   const overrideSimilarityBoost = useAttribute("override-similarity-boost");
   const overrideCloneStrength = useAttribute("override-clone-strength");
+  const overrideGainDb = useAttribute("override-gain-db");
   const overrideFirstMessage = useAttribute("override-first-message");
   const overrideVoiceId = useAttribute("override-voice-id");
   const overrideTextOnly = useAttribute("override-text-only");
@@ -54,6 +55,9 @@ export function SessionConfigProvider({
         : undefined,
       cloneStrength: overrideCloneStrength.value
         ? parseFloat(overrideCloneStrength.value)
+        : undefined,
+      gainDb: overrideGainDb.value
+        ? parseFloat(overrideGainDb.value)
         : undefined,
     },
     conversation: {

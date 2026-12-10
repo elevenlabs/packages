@@ -1,4 +1,4 @@
-import { memo, useEffect } from "preact/compat";
+import { memo, useEffect, useLayoutEffect } from "preact/compat";
 import {
   batch,
   useComputed,
@@ -160,8 +160,9 @@ export const Wrapper = memo(function Wrapper() {
     }
   });
 
-  // Listen for custom expansion events
-  useSignalEffect(() => {
+  // Listen before paint, so events sent once the launcher shows aren't missed
+  const host = shadowHost.value;
+  useLayoutEffect(() => {
     const handleExpandEvent = ((event: CustomEvent) => {
       if (!event.detail || event.detail._convaiEventHandled) {
         return;
@@ -180,7 +181,6 @@ export const Wrapper = memo(function Wrapper() {
       }
     }) as EventListener;
 
-    const host = shadowHost.value;
     // Listen for custom events on the document
     document.addEventListener("elevenlabs-agent:expand", handleExpandEvent);
     host?.addEventListener("elevenlabs-agent:expand", handleExpandEvent);
@@ -189,7 +189,7 @@ export const Wrapper = memo(function Wrapper() {
       document.removeEventListener("elevenlabs-agent:expand", handleExpandEvent);
       host?.removeEventListener("elevenlabs-agent:expand", handleExpandEvent);
     };
-  });
+  }, [host]);
 
   const state = useComputed(() => {
     if (!expandable.value && !!error.value && !sawError.value) {

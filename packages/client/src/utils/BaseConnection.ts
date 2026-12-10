@@ -87,6 +87,7 @@ export type BaseSessionConfig = {
       stability?: number;
       similarityBoost?: number;
       cloneStrength?: number;
+      gainDb?: number;
       pronunciationDictionaryLocators?: PronunciationDictionaryLocator[];
       supportedVoices?: SupportedVoice[];
     };

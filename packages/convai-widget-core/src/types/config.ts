@@ -147,7 +147,7 @@ export const DefaultTextContents = {
   start_chat: "Message",
   send_message: "Send",
   new_call: "New call",
-  resume_call: "Resume talking?",
+  resume_call: "Resume call",
   end_call: "End",
   end_chat: "End chat",
   mute_microphone: "Mute microphone",
@@ -178,6 +178,7 @@ export const DefaultTextContents = {
 
   listening_status: "Listening",
   speaking_status: "Talk to interrupt",
+  muted_status: "Mic muted",
   connecting_status: "Connecting",
   reconnecting_status: "Reconnecting...",
   chatting_status: "Chatting with AI Agent",
@@ -194,6 +195,7 @@ export const DefaultTextContents = {
   agent_ended_conversation: "The agent ended the conversation",
   conversation_id: "ID",
   error_occurred: "An error occurred",
+  error_occurred_description: "Please try again in a moment.",
   microphone_blocked_title: "Microphone access is blocked",
   microphone_blocked_description:
     "Allow microphone access in your browser settings, then try again.",
@@ -202,6 +204,16 @@ export const DefaultTextContents = {
   microphone_unavailable_title: "Can't access your microphone",
   microphone_unavailable_description:
     "Make sure no other app is using it, then try again.",
+  connection_failed_title: "Couldn't connect",
+  connection_failed_description:
+    "Check your internet connection, then try again.",
+  connection_lost_title: "The connection was lost",
+  connection_lost_description:
+    "Check your internet connection, then try again.",
+  time_limit_reached_title: "This conversation reached its time limit",
+  time_limit_reached_description: "Start a new conversation to continue.",
+  guardrail_triggered_title: "The agent can't help with this topic",
+  guardrail_triggered_description: "Start a new conversation to continue.",
   queue_timed_out: "All agents are still busy. Please try again later.",
   copy_id: "Copy ID",
   initiate_feedback: "How was this conversation?",
@@ -259,6 +271,10 @@ export const DefaultStyles = {
   launcher_base_border: "var(--el-base-border)",
   launcher_base_subtle: "var(--el-base-subtle)",
   launcher_base_primary: "var(--el-base-primary)",
+  launcher_accent: "var(--el-accent)",
+  launcher_accent_hover: "var(--el-accent-hover)",
+  launcher_accent_active: "var(--el-accent-active)",
+  launcher_accent_primary: "var(--el-accent-primary)",
   overlay_padding: 32,
   panel_width: "clamp(400px, 33vw, 560px)",
   button_radius: 18,

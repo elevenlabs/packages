@@ -12,6 +12,7 @@ import type {
   AsrInitiationMetadataEvent,
   Interruption,
   AgentResponseCorrection,
+  AgentResponseMetadata,
   AgentResponseAttachment,
   AgentChatResponsePartClientEvent,
   AgentReasoningResponsePartClientEvent,
@@ -189,6 +190,10 @@ export type Callbacks = {
   onAgentResponseCorrection?: (
     props: AgentResponseCorrection["agent_response_correction_event"]
   ) => void;
+  /** Called with the metadata the agent's LLM attached to a response, such as a custom LLM's response metadata. */
+  onAgentResponseMetadata?: (
+    props: AgentResponseMetadata["agent_response_metadata_event"]
+  ) => void;
   onAgentChatResponsePart?: (
     props: AgentChatResponsePartClientEvent["text_response_part"]
   ) => void;
@@ -280,6 +285,7 @@ export const CALLBACK_KEYS = [
   "onAsrInitiationMetadata",
   "onInterruption",
   "onAgentResponseCorrection",
+  "onAgentResponseMetadata",
   "onAgentChatResponsePart",
   "onAgentReasoningResponsePart",
   "onRichContent",

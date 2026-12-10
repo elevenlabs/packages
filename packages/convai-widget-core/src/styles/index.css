@@ -52,6 +52,10 @@
     --el-base-border: var(--el-launcher-base-border);
     --el-base-subtle: var(--el-launcher-base-subtle);
     --el-base-primary: var(--el-launcher-base-primary);
+    --el-accent: var(--el-launcher-accent);
+    --el-accent-hover: var(--el-launcher-accent-hover);
+    --el-accent-active: var(--el-launcher-accent-active);
+    --el-accent-primary: var(--el-launcher-accent-primary);
     color: var(--el-base-primary);
   }
 

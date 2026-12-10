@@ -1,5 +1,28 @@
 # @elevenlabs/client
 
+## 1.40.1
+
+### Patch Changes
+
+- 06c497e: A client tool passed to both `ConversationProvider` and `startSession` (or `useConversation`) is no longer composed with its namesake. The `startSession` tool now replaces the provider one, so the agent receives its real result, or an error when it throws, instead of "Client tool execution successful.". Event callbacks are still composed as before.
+
+## 1.40.0
+
+### Minor Changes
+
+- ec8d760: Add `onAgentResponseMetadata({ metadata, event_id })`, called with the metadata the agent's LLM attached to a response, such as a custom LLM's response metadata. The server sends it only when `agent_response_metadata` is enabled in the agent's client events. The event is still passed to `onDebug` as before. `@elevenlabs/types` gains the `agent_response_metadata` event.
+
+### Patch Changes
+
+- Updated dependencies [ec8d760]
+  - @elevenlabs/types@0.33.0
+
+## 1.39.2
+
+### Patch Changes
+
+- f18e042: The `environment` session option is now sent as `environment` on the `conversation_initiation_client_data` message, the field the agent's environment variables resolve against. It is still added to the WebSocket URL and the conversation-token URL as before.
+
 ## 1.39.1
 
 ### Patch Changes

@@ -16,6 +16,7 @@ import type {
   AgentReasoningResponsePartEvent,
   AgentResponseEvent,
   AgentResponseCorrectionEvent,
+  AgentResponseMetadataEvent,
   AgentSpeakerEvent,
   AgentTypingEvent,
   ClientToolCallEvent,
@@ -320,6 +321,12 @@ export abstract class BaseConversation {
         attachments: event.agent_response_event.attachments,
       });
     }
+  }
+
+  protected handleAgentResponseMetadata(event: AgentResponseMetadataEvent) {
+    this.options.onAgentResponseMetadata?.(event.agent_response_metadata_event);
+    // Applications read this event from onDebug before it had a callback of its own.
+    this.options.onDebug?.(event);
   }
 
   protected handleAgentResponseCorrection(event: AgentResponseCorrectionEvent) {
@@ -707,6 +714,10 @@ export abstract class BaseConversation {
       }
       case "agent_response_correction": {
         this.handleAgentResponseCorrection(parsedEvent);
+        return;
+      }
+      case "agent_response_metadata": {
+        this.handleAgentResponseMetadata(parsedEvent);
         return;
       }
       case "user_transcript": {
