@@ -449,4 +449,24 @@ describe("useConversation", () => {
 
     expect(onAgentSpeakerChange).toHaveBeenCalledWith("narrator");
   });
+  it("forwards tentative_user_transcript events to a hook-level onTentativeUserTranscript", async () => {
+    const onTentativeUserTranscript = vi.fn();
+    mockStartSessionWithLifecycle();
+
+    const { result } = renderHook(
+      () =>
+        useConversation({ agentId: "hook-agent-id", onTentativeUserTranscript }),
+      { wrapper: createWrapper() },
+    );
+
+    await act(async () => {
+      result.current.startSession();
+    });
+
+    const [[opts]] = vi.mocked(Conversation.startSession).mock.calls;
+    const transcript = { user_transcript: "the quick brown", event_id: 3 };
+    (opts as MockStartSessionOptions).onTentativeUserTranscript?.(transcript);
+
+    expect(onTentativeUserTranscript).toHaveBeenCalledWith(transcript);
+  });
 });
