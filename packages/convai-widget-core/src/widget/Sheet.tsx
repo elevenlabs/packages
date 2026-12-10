@@ -3,6 +3,7 @@ import {
   useFirstMessage,
   useIsConversationTextOnly,
   useTextInputEnabled,
+  useStripFirstMessageAudioTags,
   useTextOnly,
   useWidgetConfig,
 } from "../contexts/widget-config";
@@ -63,6 +64,7 @@ export function Sheet({ open, onClose }: SheetProps) {
     isWaitingForAgent,
   } = useConversation();
   const firstMessage = useFirstMessage();
+  const stripFirstMessageAudioTags = useStripFirstMessageAudioTags();
 
   const openSignal = useSignalish(open);
   usePersistentSessionLifecycle(openSignal);
@@ -79,13 +81,9 @@ export function Sheet({ open, onClose }: SheetProps) {
     // A replayed transcript already contains the greeting as a stored row.
     if (isResumedSession.value) return undefined;
 
-    // Voice-capable agents write first_message for TTS, so strip its audio tags
-    // the way voice bubbles do. Text-only widgets keep them, which the
-    // `audio_tags_strip` test relies on.
-    const message =
-      !textOnly.value && config.value.strip_audio_tags
-        ? stripAudioTags(raw)
-        : raw;
+    const message = stripFirstMessageAudioTags.value
+      ? stripAudioTags(raw)
+      : raw;
 
     if (isConversationTextOnly.value) return message;
 
