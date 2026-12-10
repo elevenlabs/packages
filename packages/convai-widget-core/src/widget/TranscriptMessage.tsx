@@ -17,7 +17,7 @@ import {
   useIsConversationTextOnly,
   useWidgetConfig,
 } from "../contexts/widget-config";
-import { stripAudioTags } from "../utils/stripAudioTags";
+import { stripAudioTags } from "@elevenlabs/client";
 import { useConversationErrorText } from "../utils/conversationError";
 import { WidgetStreamdown } from "../markdown";
 import { isImageMimeType } from "./useFileUpload";
