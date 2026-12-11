@@ -12,6 +12,7 @@ import type {
   AsrInitiationMetadataEvent,
   Interruption,
   AgentResponseCorrection,
+  AgentResponseMetadata,
   AgentResponseAttachment,
   AgentChatResponsePartClientEvent,
   AgentReasoningResponsePartClientEvent,
@@ -189,6 +190,10 @@ export type Callbacks = {
   onAgentResponseCorrection?: (
     props: AgentResponseCorrection["agent_response_correction_event"]
   ) => void;
+  /** Called with the metadata the agent's LLM attached to a response, such as a custom LLM's response metadata. */
+  onAgentResponseMetadata?: (
+    props: AgentResponseMetadata["agent_response_metadata_event"]
+  ) => void;
   onAgentChatResponsePart?: (
     props: AgentChatResponsePartClientEvent["text_response_part"]
   ) => void;
@@ -215,6 +220,12 @@ export type Callbacks = {
   onAudioAlignment?: (props: AudioAlignmentEvent) => void;
   /** Called when an aligned chunk starts playing, skipping interrupted ones. Not called on WebRTC. */
   onAudioAlignmentPlayback?: (props: AudioAlignmentPlaybackEvent) => void;
+  /**
+   * Called with the voice id of the agent's speaker when audio in a different
+   * voice starts playing, skipping interrupted audio. On WebRTC and in
+   * text-only conversations it is called when the server announces the speaker.
+   */
+  onAgentSpeakerChange?: (voiceId: string) => void;
   onAgentTyping?: (props: AgentTypingClientEvent["agent_typing_event"]) => void;
   onExternalAgentConnected?: () => void;
   onExternalAgentDisconnected?: () => void;
@@ -274,11 +285,13 @@ export const CALLBACK_KEYS = [
   "onAsrInitiationMetadata",
   "onInterruption",
   "onAgentResponseCorrection",
+  "onAgentResponseMetadata",
   "onAgentChatResponsePart",
   "onAgentReasoningResponsePart",
   "onRichContent",
   "onAudioAlignment",
   "onAudioAlignmentPlayback",
+  "onAgentSpeakerChange",
   "onGuardrailTriggered",
   "onAgentTyping",
   "onExternalAgentConnected",

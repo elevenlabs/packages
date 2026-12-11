@@ -642,6 +642,12 @@ describe("elevenlabs-convai", () => {
     await expect
       .element(page.getByText("Switched to text mode"))
       .toBeInTheDocument();
+
+    await page.getByRole("button", { name: "End", exact: true }).click();
+    await page.getByRole("button", { name: "Start a call" }).click();
+
+    await expect.element(voice).toHaveAttribute("aria-pressed", "true");
+    await expect.element(textButton).toHaveAttribute("aria-pressed", "false");
   });
 
   describe("first message rich content in a voice call", () => {
@@ -740,11 +746,330 @@ describe("elevenlabs-convai", () => {
       await expect
         .element(page.getByText("An error occurred"))
         .toBeInTheDocument();
-      await expect.element(page.getByText("Test reason")).toBeInTheDocument();
+      await expect
+        .element(page.getByText("Please try again in a moment."))
+        .toBeInTheDocument();
       await expect.element(page.getByText("ID")).toBeInTheDocument();
+      await expect
+        .element(page.getByText("Test reason"))
+        .not.toBeInTheDocument();
       await expect.element(startButton).toBeInTheDocument();
     }
   );
+
+  it("should show a failure and its conversation ID in the error dialog", async () => {
+    setupWebComponent({ "agent-id": "fail" });
+
+    await page.getByRole("button", { name: "Start a call" }).click();
+    await page.getByRole("button", { name: "Accept" }).click();
+
+    await expect
+      .element(page.getByText("An error occurred"))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText("Please try again in a moment."))
+      .toBeInTheDocument();
+    await expect.element(page.getByText("ID:")).toBeInTheDocument();
+    await expect
+      .element(page.getByRole("button", { name: "Copy ID" }))
+      .toBeInTheDocument();
+  });
+
+  describe("microphone errors", () => {
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    function refuseMicrophone(name: string, message = "Permission denied") {
+      const cause = new DOMException(message, name);
+      vi.spyOn(navigator.mediaDevices, "getUserMedia").mockRejectedValue(cause);
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      return cause;
+    }
+
+    async function startCall() {
+      await page.getByRole("button", { name: "Start a call" }).click();
+      await page.getByRole("button", { name: "Accept" }).click();
+    }
+
+    it.each([
+      [
+        "NotAllowedError",
+        "Microphone access is blocked",
+        "Allow microphone access in your browser settings, then try again.",
+      ],
+      [
+        "NotFoundError",
+        "No microphone found",
+        "Connect a microphone, then try again.",
+      ],
+      [
+        "NotReadableError",
+        "Can't access your microphone",
+        "Make sure no other app is using it, then try again.",
+      ],
+    ])(
+      "should explain a %s instead of showing the raw reason",
+      async (name, title, description) => {
+        const cause = refuseMicrophone(name);
+        setupWebComponent({
+          "agent-id": "basic",
+          transcript: "true",
+          "text-input": "true",
+        });
+
+        await startCall();
+
+        await expect.element(page.getByText(title)).toBeInTheDocument();
+        await expect.element(page.getByText(description)).toBeInTheDocument();
+        await expect
+          .element(page.getByText("An error occurred"))
+          .not.toBeInTheDocument();
+        await expect
+          .element(page.getByText("Permission denied"))
+          .not.toBeInTheDocument();
+        expect(console.error).toHaveBeenCalledWith(
+          "[ConversationalAI] Could not start a conversation:",
+          cause
+        );
+      }
+    );
+
+    it("should explain a blocked microphone in the error dialog", async () => {
+      refuseMicrophone("NotAllowedError");
+      setupWebComponent({ "agent-id": "basic" });
+
+      await startCall();
+
+      await expect
+        .element(page.getByText("Microphone access is blocked"))
+        .toBeInTheDocument();
+      await expect
+        .element(
+          page.getByText(
+            "Allow microphone access in your browser settings, then try again."
+          )
+        )
+        .toBeInTheDocument();
+      // No conversation was started, so there is no ID to copy.
+      await expect
+        .element(page.getByRole("button", { name: "Copy ID" }))
+        .not.toBeInTheDocument();
+
+      await page.getByRole("button", { name: "Close" }).click();
+      await expect
+        .element(page.getByText("Microphone access is blocked"))
+        .not.toBeInTheDocument();
+    });
+
+    it("should not quote an earlier conversation's ID", async () => {
+      setupWebComponent({
+        "agent-id": "basic",
+        transcript: "true",
+        "text-input": "true",
+      });
+
+      await startCall();
+      await expect.element(page.getByText("Listening")).toBeInTheDocument();
+      await page.getByRole("button", { name: "End", exact: true }).click();
+      await expect
+        .element(page.getByText("You ended the conversation"))
+        .toBeInTheDocument();
+
+      refuseMicrophone("NotAllowedError");
+      await page.getByRole("button", { name: "Start a call" }).click();
+
+      const title = page.getByText("Microphone access is blocked");
+      await expect.element(title).toBeInTheDocument();
+      expect(title.element().parentElement?.textContent).not.toContain("ID:");
+    });
+
+    it("should not show the raw reason of a start failure it cannot explain", async () => {
+      refuseMicrophone("AbortError", "The operation was aborted");
+      setupWebComponent({
+        "agent-id": "basic",
+        transcript: "true",
+        "text-input": "true",
+      });
+
+      await startCall();
+
+      await expect
+        .element(page.getByText("An error occurred"))
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByText("Please try again in a moment."))
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByText("The operation was aborted"))
+        .not.toBeInTheDocument();
+    });
+  });
+
+  describe("connection and server failures", () => {
+    async function startCall(
+      agentId:
+        | "unreachable"
+        | "start_refused"
+        | "limit_reached"
+        | "connection_lost"
+        | "time_limit"
+    ) {
+      setupWebComponent({
+        "agent-id": agentId,
+        transcript: "true",
+        "text-input": "true",
+      });
+      await page.getByRole("button", { name: "Start a call" }).click();
+      await page.getByRole("button", { name: "Accept" }).click();
+    }
+
+    it("should say when the connection could not be made", async () => {
+      await startCall("unreachable");
+
+      const title = page.getByText("Couldn't connect");
+      await expect.element(title).toBeInTheDocument();
+      await expect
+        .element(
+          page.getByText("Check your internet connection, then try again.")
+        )
+        .toBeInTheDocument();
+      expect(title.element().parentElement?.textContent).not.toContain("ID:");
+    });
+
+    it("should not show the server's reason for refusing to start", async () => {
+      await startCall("start_refused");
+
+      const title = page.getByText("An error occurred");
+      await expect.element(title).toBeInTheDocument();
+      await expect
+        .element(page.getByText("Please try again in a moment."))
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByText("Invalid configuration"))
+        .not.toBeInTheDocument();
+      expect(title.element().parentElement?.textContent).not.toContain("ID:");
+    });
+
+    it("should show the server's reason when it is worded for the visitor", async () => {
+      await startCall("limit_reached");
+
+      await expect
+        .element(page.getByText("An error occurred"))
+        .toBeInTheDocument();
+      await expect
+        .element(
+          page.getByText("This agent has reached its daily conversation limit.")
+        )
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByText("Please try again in a moment."))
+        .not.toBeInTheDocument();
+    });
+
+    it("should say when the connection was lost", async () => {
+      await startCall("connection_lost");
+
+      await expect
+        .element(page.getByText("The connection was lost"))
+        .toBeInTheDocument();
+      await expect
+        .element(
+          page.getByText("Check your internet connection, then try again.")
+        )
+        .toBeInTheDocument();
+      await expect.element(page.getByText("ID:")).toBeInTheDocument();
+      await expect
+        .element(page.getByText("An error occurred"))
+        .not.toBeInTheDocument();
+    });
+
+    it("should say when the conversation reached its time limit", async () => {
+      await startCall("time_limit");
+
+      await expect
+        .element(page.getByText("This conversation reached its time limit"))
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByText("Start a new conversation to continue."))
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByText("An error occurred"))
+        .not.toBeInTheDocument();
+      await expect
+        .element(page.getByText("Max call duration exceeded"))
+        .not.toBeInTheDocument();
+    });
+  });
+
+  describe("guardrails", () => {
+    const title = "The agent can't help with this topic";
+    const description = "Start a new conversation to continue.";
+
+    async function startCall() {
+      await page.getByRole("button", { name: "Start a call" }).click();
+      await page.getByRole("button", { name: "Accept" }).click();
+    }
+
+    it.each([
+      ["the close reason", "guardrail"],
+      ["the client event", "guardrail_event"],
+    ] as const)(
+      "should explain a conversation stopped by a guardrail, as told by %s",
+      async (_source, agentId) => {
+        setupWebComponent({
+          "agent-id": agentId,
+          transcript: "true",
+          "text-input": "true",
+        });
+
+        await startCall();
+
+        await expect.element(page.getByText(title)).toBeInTheDocument();
+        await expect.element(page.getByText(description)).toBeInTheDocument();
+        await expect.element(page.getByText("ID:")).toBeInTheDocument();
+        await expect
+          .element(page.getByText("An error occurred"))
+          .not.toBeInTheDocument();
+        await expect
+          .element(page.getByText("guardrail was triggered"))
+          .not.toBeInTheDocument();
+        await expect
+          .element(page.getByText("The agent ended the conversation"))
+          .not.toBeInTheDocument();
+      }
+    );
+
+    it("should leave out the conversation ID where endings do not show it", async () => {
+      setupWebComponent({
+        "agent-id": "guardrail",
+        transcript: "true",
+        "text-input": "true",
+        "show-conversation-id": "false",
+      });
+
+      await startCall();
+
+      const note = page.getByText(title);
+      await expect.element(note).toBeInTheDocument();
+      expect(note.element().parentElement?.textContent).not.toContain("ID:");
+    });
+
+    it("should explain a guardrail stop in the error dialog", async () => {
+      setupWebComponent({ "agent-id": "guardrail" });
+
+      await startCall();
+
+      await expect.element(page.getByText(title)).toBeInTheDocument();
+      await expect.element(page.getByText(description)).toBeInTheDocument();
+      await expect
+        .element(page.getByText("An error occurred"))
+        .not.toBeInTheDocument();
+
+      await page.getByRole("button", { name: "Close" }).click();
+      await expect.element(page.getByText(title)).not.toBeInTheDocument();
+    });
+  });
 
   describe("concurrency wait queue", () => {
     it("shows the waiting status and blocks sending while queued", async () => {
@@ -911,6 +1236,50 @@ describe("elevenlabs-convai", () => {
       await userEvent.keyboard("{Enter}");
       await expect
         .element(page.getByText("Hello after queue"))
+        .toBeInTheDocument();
+    });
+
+    it("does not bring the greeting back when a call times out in the queue", async () => {
+      setupWebComponent({
+        "agent-id": "queue_timeout_greeting",
+        variant: "compact",
+      });
+      const greeting = page.getByText("Welcome message");
+      const quickReply = page.getByRole("button", { name: "Track my order" });
+      await expect.element(greeting).toBeInTheDocument();
+      await expect.element(quickReply).toBeInTheDocument();
+
+      await page.getByRole("button", { name: "Start a call" }).click();
+
+      await expect
+        .element(
+          page.getByText("All agents are still busy. Please try again later.")
+        )
+        .toBeInTheDocument();
+      await expect.element(greeting).not.toBeInTheDocument();
+      await expect.element(quickReply).not.toBeInTheDocument();
+    });
+
+    it("keeps the greeting the visitor replied to when a chat times out in the queue", async () => {
+      setupWebComponent({
+        "agent-id": "queue_timeout_greeting",
+        variant: "compact",
+      });
+      await page
+        .getByRole("textbox", { name: "Text message input" })
+        .fill("Where is my order?");
+      await userEvent.keyboard("{Enter}");
+
+      await expect
+        .element(
+          page.getByText("All agents are still busy. Please try again later.")
+        )
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByText("Welcome message"))
+        .toBeInTheDocument();
+      await expect
+        .element(page.getByText("Where is my order?"))
         .toBeInTheDocument();
     });
 
@@ -1110,6 +1479,26 @@ describe("elevenlabs-convai", () => {
         .element(page.getByRole("button", { name: "Collapse widget" }))
         .toBeVisible();
     });
+
+    it("should use custom text contents for the resize toggle", async () => {
+      setupWebComponent({
+        "agent-id": "basic",
+        variant: "compact",
+        transcript: "true",
+        "text-input": "true",
+        "default-expanded": "true",
+        "mobile-fullscreen": "false",
+        "text-contents": JSON.stringify({
+          expand_widget: "Agrandir le widget",
+          collapse_widget: "Réduire le widget",
+        }),
+      });
+
+      await page.getByRole("button", { name: "Agrandir le widget" }).click();
+      await expect
+        .element(page.getByRole("button", { name: "Réduire le widget" }))
+        .toBeVisible();
+    });
   });
 
   describe("page layout", () => {
@@ -1237,6 +1626,118 @@ describe("elevenlabs-convai", () => {
     });
   });
 
+  describe("side panel layout", () => {
+    const sheetVariant = (widget: HTMLElement) =>
+      widget.shadowRoot?.querySelector(".sheet")?.getAttribute("data-variant");
+    // Repeats until the widget has loaded and is listening
+    const openPanel = (widget: HTMLElement) =>
+      expect
+        .poll(() => {
+          document.dispatchEvent(
+            new CustomEvent("elevenlabs-agent:expand", {
+              detail: { action: "expand" },
+            })
+          );
+          return sheetVariant(widget);
+        })
+        .toBe("panel");
+    const textInput = () =>
+      page.getByRole("textbox", { name: "Text message input" });
+
+    afterEach(() => page.viewport(414, 896));
+
+    it("should open as a panel on desktop and close from its header", async () => {
+      await page.viewport(1280, 800);
+      const widget = setupWebComponent({
+        "agent-id": "basic",
+        variant: "compact",
+        transcript: "true",
+        "text-input": "true",
+        layout: "side-panel",
+      });
+      await openPanel(widget);
+      await expect.element(textInput()).toBeVisible();
+
+      await page.getByRole("button", { name: "Collapse", exact: true }).click();
+      await expect.element(textInput()).not.toBeInTheDocument();
+    });
+
+    it("should go fullscreen on mobile", async () => {
+      const widget = setupWebComponent({
+        "agent-id": "basic",
+        variant: "compact",
+        transcript: "true",
+        "text-input": "true",
+        layout: "side-panel",
+        "default-expanded": "true",
+      });
+
+      await expect.poll(() => sheetVariant(widget)).toBe("fullscreen");
+    });
+
+    it("should close with Escape", async () => {
+      await page.viewport(1280, 800);
+      const widget = setupWebComponent({
+        "agent-id": "basic",
+        variant: "compact",
+        transcript: "true",
+        "text-input": "true",
+        layout: "side-panel",
+      });
+
+      await openPanel(widget);
+      await expect.element(textInput()).toBeVisible();
+      await userEvent.keyboard("{Escape}");
+      await expect.element(textInput()).not.toBeInTheDocument();
+    });
+
+    it("should leave Escape to the terms dialog over it", async () => {
+      await page.viewport(1280, 800);
+      const widget = setupWebComponent({
+        "agent-id": "basic",
+        variant: "compact",
+        transcript: "true",
+        "text-input": "true",
+        layout: "side-panel",
+      });
+
+      await openPanel(widget);
+      await page.getByRole("button", { name: "Start a call" }).click();
+      await expect.element(page.getByText("Test terms")).toBeVisible();
+      await userEvent.keyboard("{Escape}");
+      // Longer than the panel's slide out
+      await new Promise(resolve => setTimeout(resolve, 400));
+
+      await expect.element(page.getByText("Test terms")).toBeVisible();
+      expect(
+        widget.shadowRoot?.querySelector(".sheet")?.getAttribute("data-shown")
+      ).toBe("true");
+    });
+
+    it("should leave Escape to the end confirmation over it", async () => {
+      await page.viewport(1280, 800);
+      const widget = setupWebComponent({
+        "agent-id": "basic",
+        variant: "compact",
+        transcript: "true",
+        "text-input": "true",
+        layout: "side-panel",
+        "end-confirmation": "true",
+      });
+
+      await openPanel(widget);
+      await page.getByRole("button", { name: "Start a call" }).click();
+      await page.getByRole("button", { name: "Accept" }).click();
+      await page.getByRole("button", { name: "End", exact: true }).click();
+      const confirm = page.getByRole("button", { name: "End call" });
+      await expect.element(confirm).toBeVisible();
+      await userEvent.keyboard("{Escape}");
+
+      await expect.element(confirm).not.toBeInTheDocument();
+      await expect.element(textInput()).toBeVisible();
+    });
+  });
+
   describe("default size", () => {
     const sheetVariant = (widget: HTMLElement) =>
       widget.shadowRoot?.querySelector(".sheet")?.getAttribute("data-variant");
@@ -1280,6 +1781,70 @@ describe("elevenlabs-convai", () => {
 
       await expect.poll(() => sheetVariant(widget)).toBe("compact");
     });
+  });
+
+  describe("launcher colors", () => {
+    const launcher = (widget: HTMLElement) =>
+      getComputedStyle(widget.shadowRoot!.querySelector(".launcher")!);
+    const sheet = (widget: HTMLElement) =>
+      getComputedStyle(widget.shadowRoot!.querySelector(".sheet")!);
+
+    it("should color the launcher apart from the sheet", async () => {
+      const widget = setupWebComponent({
+        "agent-id": "launcher_colors",
+        variant: "compact",
+        "default-expanded": "true",
+      });
+
+      await expect
+        .poll(() => widget.shadowRoot?.querySelector(".sheet"))
+        .toBeTruthy();
+      expect(launcher(widget).backgroundColor).toBe("rgb(0, 0, 0)");
+      expect(launcher(widget).color).toBe("rgb(255, 255, 255)");
+      expect(sheet(widget).backgroundColor).toBe("rgb(255, 255, 255)");
+      expect(sheet(widget).color).toBe("rgb(0, 0, 0)");
+      expect(launcher(widget).getPropertyValue("--el-accent")).toBe("#ffffff");
+      expect(sheet(widget).getPropertyValue("--el-accent")).toBe("#000000");
+    });
+
+    it("should fall back to the base colors", async () => {
+      const widget = setupWebComponent({
+        "agent-id": "basic",
+        variant: "compact",
+      });
+
+      await expect
+        .poll(() => widget.shadowRoot?.querySelector(".launcher"))
+        .toBeTruthy();
+      expect(launcher(widget).backgroundColor).toBe("rgb(255, 255, 255)");
+      expect(launcher(widget).color).toBe("rgb(0, 0, 0)");
+      expect(launcher(widget).getPropertyValue("--el-accent")).toBe("#000000");
+    });
+  });
+
+  it("should keep the launcher orb when the sheet closes", async () => {
+    const widget = setupWebComponent({
+      "agent-id": "basic",
+      variant: "compact",
+      transcript: "true",
+      "default-expanded": "true",
+    });
+    const launcherCanvas = () =>
+      Array.from(widget.shadowRoot!.querySelectorAll("canvas")).find(
+        canvas => !canvas.closest(".sheet")
+      );
+
+    await expect.poll(launcherCanvas).toBeTruthy();
+    const canvas = launcherCanvas();
+    await page
+      .getByRole("button", { name: "Collapse", exact: true })
+      .first()
+      .click();
+
+    await expect
+      .poll(() => widget.shadowRoot?.querySelector(".sheet"))
+      .toBeNull();
+    expect(launcherCanvas()).toBe(canvas);
   });
 
   describe("markdown rendering", () => {

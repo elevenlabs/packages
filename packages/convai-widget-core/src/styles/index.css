@@ -45,6 +45,20 @@
     );
   }
 
+  .launcher {
+    --el-base: var(--el-launcher-base);
+    --el-base-hover: var(--el-launcher-base-hover);
+    --el-base-active: var(--el-launcher-base-active);
+    --el-base-border: var(--el-launcher-base-border);
+    --el-base-subtle: var(--el-launcher-base-subtle);
+    --el-base-primary: var(--el-launcher-base-primary);
+    --el-accent: var(--el-launcher-accent);
+    --el-accent-hover: var(--el-launcher-accent-hover);
+    --el-accent-active: var(--el-launcher-accent-active);
+    --el-accent-primary: var(--el-launcher-accent-primary);
+    color: var(--el-base-primary);
+  }
+
   .focus-ring {
     @apply ring-accent ring-offset-base focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:outline-none;
   }
@@ -68,13 +82,41 @@
     }
   }
 
+  [data-variant="panel"] {
+    &.sheet {
+      /* Bleeds past the overlay padding to run the full height of one edge */
+      @apply pb-6;
+      top: calc(-1 * var(--el-overlay-padding));
+      bottom: calc(-1 * var(--el-overlay-padding));
+      width: var(--el-panel-width);
+      max-width: 100vw;
+    }
+    /* Casts its shadow sideways, over the page it covers */
+    &.sheet[data-side="right"] {
+      @apply border-l border-base-border;
+      right: calc(-1 * var(--el-overlay-padding));
+      box-shadow: -12px 0 40px rgba(0, 0, 0, 0.12);
+    }
+    &.sheet[data-side="left"] {
+      @apply border-r border-base-border;
+      left: calc(-1 * var(--el-overlay-padding));
+      box-shadow: 12px 0 40px rgba(0, 0, 0, 0.12);
+    }
+  }
+
   [data-variant="fullscreen"] {
     &.sheet {
       @apply rounded-none w-full max-w-dvw h-full max-h-dvh bottom-0 pb-6;
       /* Bleed to fill the entire viewport */
       margin: calc(-1 * var(--el-overlay-padding));
       width: calc(100% + 2 * var(--el-overlay-padding));
-      height: calc(100% + 2 * var(--el-overlay-padding));
+      /* Stays above the iOS keyboard */
+      top: var(--el-viewport-top, 0px);
+      height: var(
+        --el-viewport-height,
+        calc(100% + 2 * var(--el-overlay-padding))
+      );
+      transition-property: opacity, scale, transform, translate;
     }
   }
 

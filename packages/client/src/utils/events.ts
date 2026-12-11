@@ -3,6 +3,8 @@ import type {
   AgentReasoningResponsePartClientEvent,
   AgentResponse,
   AgentResponseCorrection,
+  AgentResponseMetadata,
+  AgentSpeakerClientEvent,
   AgentToolResponseClientEvent,
   AgentToolResponseFullPayloadClientEvent,
   AgentTypingClientEvent,
@@ -42,10 +44,12 @@ export type InternalTentativeAgentResponseEvent =
 export type ConfigEvent = ConversationMetadata;
 export type PingEvent = Ping;
 export type ContextUsageEvent = ContextUsageClientEvent;
+export type AgentSpeakerEvent = AgentSpeakerClientEvent;
 export type ClientToolCallEvent = ClientToolCallMessage;
 export type VadScoreEvent = VadScore;
 export type MCPToolCallClientEvent = McpToolCall;
 export type AgentResponseCorrectionEvent = AgentResponseCorrection;
+export type AgentResponseMetadataEvent = AgentResponseMetadata;
 export type AgentToolRequestEvent = AgentToolRequestClientEvent;
 export type AgentToolResponseEvent = AgentToolResponseClientEvent;
 export type AgentToolResponseFullPayloadEvent =
@@ -70,12 +74,14 @@ export type IncomingSocketEvent =
   | UserTranscriptionEvent
   | AgentResponseEvent
   | AgentResponseCorrectionEvent
+  | AgentResponseMetadataEvent
   | AgentAudioEvent
   | InterruptionEvent
   | InternalTentativeAgentResponseEvent
   | ConfigEvent
   | PingEvent
   | ContextUsageEvent
+  | AgentSpeakerEvent
   | ClientToolCallEvent
   | VadScoreEvent
   | MCPToolCallClientEvent

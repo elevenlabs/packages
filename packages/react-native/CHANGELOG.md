@@ -1,5 +1,99 @@
 # @elevenlabs/react-native
 
+## 1.4.2
+
+### Patch Changes
+
+- Updated dependencies [e5eba4a]
+  - @elevenlabs/client@1.41.0
+  - @elevenlabs/react@1.26.2
+
+## 1.4.1
+
+### Patch Changes
+
+- Updated dependencies [06c497e]
+  - @elevenlabs/client@1.40.1
+  - @elevenlabs/react@1.26.1
+
+## 1.4.0
+
+### Minor Changes
+
+- ec8d760: Add `onAgentResponseMetadata({ metadata, event_id })`, called with the metadata the agent's LLM attached to a response, such as a custom LLM's response metadata. The server sends it only when `agent_response_metadata` is enabled in the agent's client events. The event is still passed to `onDebug` as before. `@elevenlabs/types` gains the `agent_response_metadata` event.
+
+### Patch Changes
+
+- 2fa9a95: Stop the native audio session when a voice session fails to start after the session was started, so a failed start leaves no active audio session behind.
+- Updated dependencies [ec8d760]
+  - @elevenlabs/client@1.40.0
+  - @elevenlabs/react@1.26.0
+
+## 1.3.3
+
+### Patch Changes
+
+- f18e042: The `environment` session option is now sent as `environment` on the `conversation_initiation_client_data` message, the field the agent's environment variables resolve against. It is still added to the WebSocket URL and the conversation-token URL as before.
+- Updated dependencies [f18e042]
+  - @elevenlabs/client@1.39.2
+  - @elevenlabs/react@1.25.2
+
+## 1.3.2
+
+### Patch Changes
+
+- Updated dependencies [384df64]
+  - @elevenlabs/client@1.39.1
+  - @elevenlabs/react@1.25.1
+
+## 1.3.1
+
+### Patch Changes
+
+- Updated dependencies [b309f8e]
+- Updated dependencies [a5fde30]
+- Updated dependencies [f4655f1]
+  - @elevenlabs/client@1.39.0
+  - @elevenlabs/react@1.25.0
+
+## 1.3.0
+
+### Minor Changes
+
+- 232f21c: Export `useConversationClientTool` from `@elevenlabs/react-native`, so a component can register a client tool while it is mounted and have it removed when it unmounts, as it can with `@elevenlabs/react`.
+
+### Patch Changes
+
+- 925691b: Fix conversation audio always playing through the phone speaker on Android, even with a Bluetooth or wired headset connected. Output now prefers a Bluetooth headset, then a wired headset, then the speaker, then the earpiece.
+- 232f21c: A client tool call for a tool that isn't in `clientTools` is now always answered with an error `client_tool_result`, including when `onUnhandledClientToolCall` is set. Previously, setting that callback stopped the result from being sent, leaving the agent waiting on a tool call nothing would answer. `onUnhandledClientToolCall` is still called, and still replaces the `onError` report.
+- Updated dependencies [bca0531]
+- Updated dependencies [194bf33]
+- Updated dependencies [232f21c]
+- Updated dependencies [12bec81]
+  - @elevenlabs/client@1.38.0
+  - @elevenlabs/react@1.24.0
+
+## 1.2.42
+
+### Patch Changes
+
+- Updated dependencies [9bbf514]
+  - @elevenlabs/client@1.37.1
+  - @elevenlabs/react@1.23.1
+
+## 1.2.41
+
+### Patch Changes
+
+- Updated dependencies [d88d47f]
+- Updated dependencies [179dc58]
+- Updated dependencies [5c7e913]
+- Updated dependencies [7eedbeb]
+- Updated dependencies [e1a5a46]
+- Updated dependencies [de331bc]
+  - @elevenlabs/client@1.37.0
+  - @elevenlabs/react@1.23.0
+
 ## 1.2.40
 
 ### Patch Changes

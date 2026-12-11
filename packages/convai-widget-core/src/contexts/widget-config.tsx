@@ -10,6 +10,7 @@ import { createContext } from "preact/compat";
 import {
   DefaultStyles,
   parseDefaultSize,
+  parseStartCollapsed,
   parseLayout,
   parsePlacement,
   parseVariant,
@@ -135,6 +136,7 @@ export function WidgetConfigProvider({ children }: WidgetConfigProviderProps) {
   const defaultExpanded = useAttribute("default-expanded");
   const alwaysExpanded = useAttribute("always-expanded");
   const dismissible = useAttribute("dismissible");
+  const startCollapsed = useAttribute("start-collapsed");
   const stripAudioTags = useAttribute("strip-audio-tags");
   const overrideTextOnly = useAttribute("override-text-only");
   const useRtc = useAttribute("use-rtc");
@@ -242,6 +244,11 @@ export function WidgetConfigProvider({ children }: WidgetConfigProviderProps) {
       always_expanded: isPage || patchedAlwaysExpanded,
       default_expanded: patchedDefaultExpanded,
       dismissible: !isPage && patchedDismissible,
+      start_collapsed: isPage
+        ? "never"
+        : parseStartCollapsed(
+            startCollapsed.value ?? fetchedConfig.value.start_collapsed
+          ),
       strip_audio_tags: patchedStripAudioTags,
       use_rtc: patchedUseRtc,
       show_agent_status: patchedShowAgentStatus,
@@ -281,6 +288,15 @@ export function useTextOnly() {
   return useComputed(
     () => parseBoolAttribute(override.value) ?? config.value.text_only ?? false
   );
+}
+
+// Voice-capable agents write first_message for TTS, so its text copy drops the
+// audio tags the way voice bubbles do. Text-only widgets keep them.
+export function useStripFirstMessageAudioTags() {
+  const textOnly = useTextOnly();
+  const config = useWidgetConfig();
+
+  return useComputed(() => !textOnly.value && !!config.value.strip_audio_tags);
 }
 
 export function useIsConversationTextOnly() {

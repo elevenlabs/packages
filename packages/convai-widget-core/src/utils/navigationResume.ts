@@ -6,6 +6,7 @@ import {
 } from "@elevenlabs/client";
 import { signal, type ReadonlySignal } from "@preact/signals";
 import type { TranscriptEntry } from "../contexts/conversation";
+import { agentIdOf } from "./agentId";
 
 const STORAGE_KEY_PREFIX = "elevenlabs_convai_navigation_resume_";
 
@@ -41,19 +42,11 @@ export interface NavigationResumeRecord {
 }
 
 function storageKey(config: SessionConfig): string | null {
-  try {
-    const agentId =
-      config.agentId ??
-      (config.signedUrl
-        ? new URL(config.signedUrl).searchParams.get("agent_id")
-        : null);
-    if (!agentId) return null;
-    // Keeps a call from being offered to the next user on a shared browser.
-    const userSuffix = config.userId ? `_${config.userId}` : "";
-    return STORAGE_KEY_PREFIX + agentId + userSuffix;
-  } catch {
-    return null;
-  }
+  const agentId = agentIdOf(config);
+  if (!agentId) return null;
+  // Keeps a call from being offered to the next user on a shared browser.
+  const userSuffix = config.userId ? `_${config.userId}` : "";
+  return STORAGE_KEY_PREFIX + agentId + userSuffix;
 }
 
 export function isFirstMessageOverrideRefused(

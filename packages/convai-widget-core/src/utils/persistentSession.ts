@@ -1,9 +1,13 @@
 import { signal, type ReadonlySignal } from "@preact/signals";
 import {
   SessionConnectionError,
+  stripAudioTags,
+  type Callbacks,
   type DisconnectionDetails,
   type SessionConfig,
 } from "@elevenlabs/client";
+import type { TranscriptEntry } from "../contexts/conversation";
+import { agentIdOf } from "./agentId";
 
 const STORAGE_KEY_PREFIX = "elevenlabs_convai_persistent_session_";
 
@@ -23,6 +27,42 @@ export function isFinalDisconnect(details: DisconnectionDetails): boolean {
     (details.reason === "agent" && details.context?.type === "end_call") ||
     (details.reason === "error" &&
       details.closeCode === PERSISTENT_SESSION_REFUSED_CLOSE_CODE)
+  );
+}
+
+type ConversationHistory = Parameters<
+  NonNullable<Callbacks["onConversationHistory"]>
+>[0];
+
+export function historyToTranscript(
+  rows: ConversationHistory["rows"],
+  conversationIndex: number,
+  stripGreetingAudioTags: boolean,
+  // A resumed voice call's turns render as spoken ones.
+  isText = true
+): TranscriptEntry[] {
+  return rows.map(({ index, role, text, rich_content }) =>
+    rich_content
+      ? {
+          type: "rich_content",
+          component: rich_content.component,
+          props: rich_content.props,
+          richContentId: rich_content.rich_content_id,
+          // No turn speaks under 0, so the card is never held back.
+          eventId: 0,
+          conversationIndex,
+        }
+      : {
+          type: "message",
+          role,
+          // Row 0 is the greeting; a truncated history starts at a later row.
+          message:
+            stripGreetingAudioTags && index === 0 && role === "agent"
+              ? stripAudioTags(text)
+              : text,
+          isText,
+          conversationIndex,
+        }
   );
 }
 
@@ -62,20 +102,12 @@ export function configurePersistentSession(
 
 function storageKey(config: SessionConfig): string | null {
   if (!config.persistentSession) return null;
-  try {
-    const agentId =
-      config.agentId ??
-      (config.signedUrl
-        ? new URL(config.signedUrl).searchParams.get("agent_id")
-        : null);
-    if (!agentId) return null;
-    // A configured user id keeps one visitor's chat from resuming for the
-    // next visitor on a shared browser.
-    const userSuffix = config.userId ? `_${config.userId}` : "";
-    return STORAGE_KEY_PREFIX + agentId + userSuffix;
-  } catch {
-    return null;
-  }
+  const agentId = agentIdOf(config);
+  if (!agentId) return null;
+  // A configured user id keeps one visitor's chat from resuming for the
+  // next visitor on a shared browser.
+  const userSuffix = config.userId ? `_${config.userId}` : "";
+  return STORAGE_KEY_PREFIX + agentId + userSuffix;
 }
 
 export function createStoredSession(config: ReadonlySignal<SessionConfig>) {

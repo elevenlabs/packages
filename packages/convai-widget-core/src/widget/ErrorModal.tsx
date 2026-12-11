@@ -4,6 +4,7 @@ import { useConversation } from "../contexts/conversation";
 import { useCallback } from "preact/compat";
 import { CopyButton } from "../components/CopyButton";
 import { Button } from "../components/Button";
+import { useConversationErrorText } from "../utils/conversationError";
 
 interface ErrorModalProps {
   sawError: Signal<boolean>;
@@ -12,6 +13,9 @@ interface ErrorModalProps {
 export function ErrorModal({ sawError }: ErrorModalProps) {
   const text = useTextContents();
   const { error, lastId } = useConversation();
+  const { title, description, showConversationId } = useConversationErrorText(
+    error.value
+  );
 
   const handleClose = useCallback(() => {
     sawError.value = true;
@@ -20,9 +24,9 @@ export function ErrorModal({ sawError }: ErrorModalProps) {
   return (
     <div className="max-w-[400px] flex flex-col gap-2 bg-base shadow-md pointer-events-auto rounded-sheet p-3 text-sm">
       <div className="p-2 pt-1">
-        <h1 className="text-md font-medium pb-1">{text.error_occurred}</h1>
-        {error.value}
-        {lastId.value && (
+        <h1 className="text-md font-medium pb-1">{title}</h1>
+        {description}
+        {showConversationId && lastId.value && (
           <>
             <br />
             <span className="text-base-subtle">
@@ -32,7 +36,9 @@ export function ErrorModal({ sawError }: ErrorModalProps) {
         )}
       </div>
       <div className="flex justify-end gap-2">
-        <CopyButton copyText={lastId}>{text.copy_id}</CopyButton>
+        {showConversationId && (
+          <CopyButton copyText={lastId}>{text.copy_id}</CopyButton>
+        )}
         <Button variant="primary" onClick={handleClose}>
           Close
         </Button>

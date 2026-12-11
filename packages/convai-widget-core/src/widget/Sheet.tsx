@@ -3,6 +3,7 @@ import {
   useFirstMessage,
   useIsConversationTextOnly,
   useTextInputEnabled,
+  useStripFirstMessageAudioTags,
   useTextOnly,
   useWidgetConfig,
 } from "../contexts/widget-config";
@@ -23,11 +24,13 @@ import { useSheetContent } from "../contexts/sheet-content";
 import { useWidgetSize } from "../contexts/widget-size";
 import { SheetActions } from "./SheetActions";
 import { AvatarOverlay } from "./AvatarOverlay";
-import { stripAudioTags } from "../utils/stripAudioTags";
+import { stripAudioTags } from "@elevenlabs/client";
 import { useEndConfirmation } from "../contexts/end-confirmation";
 import { EndConfirmationDialog } from "./EndConfirmationDialog";
 import { usePersistentSessionLifecycle } from "../utils/usePersistentSessionLifecycle";
 import { useExpandForCarousels } from "../utils/useExpandForCarousels";
+import { PoweredBy } from "./PoweredBy";
+import { useVisualViewportFit } from "../utils/useVisualViewportFit";
 
 interface SheetProps {
   open: Signalish<boolean>;
@@ -61,6 +64,7 @@ export function Sheet({ open, onClose }: SheetProps) {
     isWaitingForAgent,
   } = useConversation();
   const firstMessage = useFirstMessage();
+  const stripFirstMessageAudioTags = useStripFirstMessageAudioTags();
 
   const openSignal = useSignalish(open);
   usePersistentSessionLifecycle(openSignal);
@@ -68,6 +72,8 @@ export function Sheet({ open, onClose }: SheetProps) {
   const { currentContent, currentConfig } = useSheetContent();
   const { variant, showSpeechPane } = useWidgetSize();
   const { confirmationShown } = useEndConfirmation();
+  const isFullscreen = useComputed(() => variant.value === "fullscreen");
+  const fitToViewport = useVisualViewportFit(isFullscreen);
 
   const localFirstMessage = useComputed(() => {
     const raw = firstMessage.value;
@@ -75,20 +81,23 @@ export function Sheet({ open, onClose }: SheetProps) {
     // A replayed transcript already contains the greeting as a stored row.
     if (isResumedSession.value) return undefined;
 
-    // Voice-capable agents write first_message for TTS, so strip its audio tags
-    // the way voice bubbles do. Text-only widgets keep them, which the
-    // `audio_tags_strip` test relies on.
-    const message =
-      !textOnly.value && config.value.strip_audio_tags
-        ? stripAudioTags(raw)
-        : raw;
+    const message = stripFirstMessageAudioTags.value
+      ? stripAudioTags(raw)
+      : raw;
 
     if (isConversationTextOnly.value) return message;
+
+    // A greeting above "all agents are busy" reads as the agent answering. It
+    // stays when the visitor already replied to it in a text chat.
+    const timedOutUnanswered =
+      transcript.value.at(-1)?.type === "queue_timeout" &&
+      transcript.value.every(entry => entry.type !== "message");
 
     const showFirstMessage =
       isDisconnected.value &&
       config.value.supports_text_only &&
       textInputEnabled.value &&
+      !timedOutUnanswered &&
       transcript.value.every(
         entry => entry.type !== "message" || entry.isText
       );
@@ -167,30 +176,41 @@ export function Sheet({ open, onClose }: SheetProps) {
     () => showTranscript.value && (config.value.show_resize_button ?? true)
   );
 
+  const isPanel = variant.value === "panel";
+  const panelSide = placement.endsWith("left") ? "left" : "right";
+
   return (
     <InOutTransition initial={false} active={open}>
       <div
+        ref={fitToViewport}
         data-variant={variant.value}
         data-muted={isMuted.value || undefined}
+        data-side={isPanel ? panelSide : undefined}
         className={cn(
           "sheet group/sheet",
           "flex flex-col overflow-hidden pointer-events-auto z-2",
           isMuted.value ? "bg-base-hover" : "bg-base",
-          "transition-[width,height,max-width,max-height,transform,border-radius,opacity,inset,bottom,top,left,right,margin,padding] duration-200",
-          "data-hidden:scale-90 data-hidden:opacity-0",
+          "transition-[width,height,max-width,max-height,transform,translate,scale,border-radius,opacity,inset,bottom,top,left,right,margin,padding] duration-200",
+          isPanel
+            ? panelSide === "left"
+              ? "data-hidden:-translate-x-full"
+              : "data-hidden:translate-x-full"
+            : "data-hidden:scale-90 data-hidden:opacity-0",
           variant.value === "page"
             ? "relative w-full h-full"
-            : cn(
-                "absolute shadow-lg",
-                ORIGIN_CLASSES[placement],
-                placement.startsWith("top")
-                  ? config.value.always_expanded
-                    ? "top-0"
-                    : "top-20"
-                  : config.value.always_expanded
-                    ? "bottom-0"
-                    : "bottom-20"
-              )
+            : isPanel
+              ? "absolute"
+              : cn(
+                  "absolute shadow-lg",
+                  ORIGIN_CLASSES[placement],
+                  placement.startsWith("top")
+                    ? config.value.always_expanded
+                      ? "top-0"
+                      : "top-20"
+                    : config.value.always_expanded
+                      ? "bottom-0"
+                      : "bottom-20"
+                )
         )}
       >
         {showHeader.value && (
@@ -238,6 +258,11 @@ export function Sheet({ open, onClose }: SheetProps) {
           <InOutTransition active={confirmationShown}>
             <EndConfirmationDialog overlay />
           </InOutTransition>
+        )}
+        {isPanel && (
+          <div className="absolute inset-x-0 bottom-1 flex justify-center z-2">
+            <PoweredBy inline />
+          </div>
         )}
       </div>
     </InOutTransition>

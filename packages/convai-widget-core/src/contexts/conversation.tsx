@@ -14,7 +14,7 @@ import {
   useSignalEffect,
 } from "@preact/signals";
 import { ComponentChildren } from "preact";
-import { createContext, useMemo } from "preact/compat";
+import { createContext, useCallback, useMemo } from "preact/compat";
 import { useEffect, useRef } from "react";
 import { useSessionConfig } from "./session-config";
 import FingerprintJS from "@fingerprintjs/fingerprintjs";
@@ -24,6 +24,7 @@ import { useTerms } from "./terms";
 import {
   useFirstMessage,
   useFirstMessageRichContent,
+  useStripFirstMessageAudioTags,
   useWidgetConfig,
 } from "./widget-config";
 import type { FirstMessageRichContent } from "../types/config";
@@ -32,6 +33,7 @@ import { useShadowHost } from "./shadow-host";
 import {
   configurePersistentSession,
   createStoredSession,
+  historyToTranscript,
   isFinalDisconnect,
   isPersistentSessionRefused,
 } from "../utils/persistentSession";
@@ -45,6 +47,12 @@ import {
 } from "../utils/navigationResume";
 import { SpeechReveal } from "../utils/speechReveal";
 import { AgentThinking } from "../utils/agentThinking";
+import {
+  getDisconnectError,
+  getStartError,
+  type ConversationError,
+  type ConversationErrorCode,
+} from "../utils/conversationError";
 
 const FIRST_MESSAGE_EVENT_ID = 1;
 
@@ -125,7 +133,8 @@ export type TranscriptEntry =
     }
   | {
       type: "error";
-      message: string;
+      code: ConversationErrorCode;
+      reason?: string;
       conversationIndex: number;
     }
   | {
@@ -455,6 +464,25 @@ export function useConversation() {
   return useContextSafely(ConversationContext);
 }
 
+// A conversation waiting to resume was already started behind the terms
+export function useRequestTermsForNewConversation() {
+  const { hasStoredSession, pendingNavigationResume } = useConversation();
+  const terms = useTerms();
+  return useCallback(async () => {
+    if (!hasStoredSession.peek() && !pendingNavigationResume.peek()) {
+      await terms.requestTerms();
+    }
+  }, [terms, hasStoredSession, pendingNavigationResume]);
+}
+
+// Connecting blocks the page, so the launcher only resizes once the call is live
+export function useLauncherIdle() {
+  const { status } = useConversation();
+  return useComputed(
+    () => status.value === "disconnected" || status.value === "connecting"
+  );
+}
+
 export function useCallButtonDisabled() {
   const { status } = useConversation();
   return useComputed(
@@ -474,6 +502,7 @@ function useConversationSetup() {
   const widgetConfig = useWidgetConfig();
   const firstMessage = useFirstMessage();
   const firstMessageRichContent = useFirstMessageRichContent();
+  const stripFirstMessageAudioTags = useStripFirstMessageAudioTags();
   const terms = useTerms();
   const config = useSessionConfig();
 
@@ -501,7 +530,7 @@ function useConversationSetup() {
     const mode = signal<Mode>("listening");
     const isSpeaking = computed(() => mode.value === "speaking");
 
-    const error = signal<string | null>(null);
+    const error = signal<ConversationError | null>(null);
     const lastId = signal<string | null>(null);
     const canSendFeedback = signal(false);
 
@@ -557,6 +586,8 @@ function useConversationSetup() {
     // Set once the workspace refuses persistent sessions, so later starts in
     // this widget instance skip the refused handshake.
     let persistenceUnavailable = false;
+    // Applied once the conversation exists, so a mute while connecting holds.
+    let micMuted = false;
 
     const navigationResumeStore = createNavigationResumeStore(config, {
       voiceResume: !!widgetConfig.peek().voice_resume,
@@ -636,6 +667,8 @@ function useConversationSetup() {
         // A refusal before this start returns retries once the start settles.
         let started = false;
         let refusedBeforeStart = false;
+        // A WebRTC call closes without a reason, so this event is the only signal.
+        let guardrailTriggered = false;
         if (resume || navigationResume) {
           // The stored conversation was started behind the terms gate, so a
           // resume does not ask again.
@@ -774,6 +807,11 @@ function useConversationSetup() {
         try {
           lockRef.current = lock = Conversation.startSession({
             ...processedConfig,
+            onConversationCreated: conversation => {
+              if (micMuted && conversation.type === "voice") {
+                conversation.setMicMuted(true);
+              }
+            },
             onModeChange: props => {
               mode.value = props.mode;
               speechReveal.onModeChange(props.mode);
@@ -802,25 +840,11 @@ function useConversationSetup() {
                 .peek()
                 .slice(rejoinToken ? (navigationResume?.turns.length ?? 0) : 0);
               transcript.value = [
-                ...rows.map(
-                  ({ role, text, rich_content }): TranscriptEntry =>
-                    rich_content
-                      ? {
-                          type: "rich_content",
-                          component: rich_content.component,
-                          props: rich_content.props,
-                          richContentId: rich_content.rich_content_id,
-                          // No turn speaks under 0, so the card is never held back.
-                          eventId: 0,
-                          conversationIndex: conversationIndex.peek(),
-                        }
-                      : {
-                          type: "message",
-                          role,
-                          message: text,
-                          isText: !!processedConfig.textOnly,
-                          conversationIndex: conversationIndex.peek(),
-                        }
+                ...historyToTranscript(
+                  rows,
+                  conversationIndex.peek(),
+                  !!firstMessage.peek() && stripFirstMessageAudioTags.peek(),
+                  !!processedConfig.textOnly
                 ),
                 ...added,
               ];
@@ -1057,6 +1081,9 @@ function useConversationSetup() {
               setAgentTyping(false);
               isExternalAgentMode.value = false;
             },
+            onGuardrailTriggered: () => {
+              guardrailTriggered = true;
+            },
             // The SDK forwards unhandled server events to onDebug.
             // TODO: drop this narrowing once the SDK handles queue_status
             // explicitly (planned after the queue protocol is finalized).
@@ -1078,7 +1105,19 @@ function useConversationSetup() {
               const queueTimedOut =
                 details.reason === "error" &&
                 queueStatus.peek() === "timed_out";
-              if (isFinalDisconnect(details)) {
+              let failure: ConversationError | null = null;
+              if (guardrailTriggered && details.reason !== "user") {
+                failure = { code: "guardrail_triggered" };
+              } else if (details.reason === "error" && !queueTimedOut) {
+                failure = getDisconnectError(details);
+              }
+              // A guardrail or the time limit ends the conversation, so there
+              // is nothing to resume.
+              if (
+                isFinalDisconnect(details) ||
+                failure?.code === "guardrail_triggered" ||
+                failure?.code === "time_limit_reached"
+              ) {
                 storedSession.clear();
               }
               receivedFirstMessageRef.current = false;
@@ -1115,15 +1154,15 @@ function useConversationSetup() {
               }
               transcript.value = [
                 ...transcript.peek(),
-                queueTimedOut
+                failure
                   ? {
-                      type: "queue_timeout",
+                      type: "error",
+                      ...failure,
                       conversationIndex: conversationIndex.peek(),
                     }
-                  : details.reason === "error"
+                  : queueTimedOut
                     ? {
-                        type: "error",
-                        message: details.message,
+                        type: "queue_timeout",
                         conversationIndex: conversationIndex.peek(),
                       }
                     : {
@@ -1133,8 +1172,10 @@ function useConversationSetup() {
                       },
               ];
               conversationIndex.value++;
+              if (failure) {
+                error.value = failure;
+              }
               if (details.reason === "error" && !queueTimedOut) {
-                error.value = details.message;
                 console.error(
                   "[ConversationalAI] Disconnected due to an error:",
                   details.message
@@ -1245,18 +1286,17 @@ function useConversationSetup() {
               },
             ];
           } else {
-            let message = "Could not start a conversation.";
-            if (e instanceof CloseEvent) {
-              message = e.reason || message;
-            } else if (e instanceof Error) {
-              message = e.message || message;
-            }
-            error.value = message;
+            const failure = getStartError(e);
+            console.error(
+              "[ConversationalAI] Could not start a conversation:",
+              e
+            );
+            error.value = failure;
             transcript.value = [
               ...transcript.value,
               {
                 type: "error",
-                message,
+                ...failure,
                 conversationIndex: conversationIndex.peek(),
               },
             ];
@@ -1346,11 +1386,15 @@ function useConversationSetup() {
       getOutputVolume: () => {
         return conversationRef.current?.getOutputVolume() ?? 0;
       },
+      // Mode effects run inside the SDK's disconnect, so skip a closed conversation
       setVolume: (volume: number) => {
-        conversationRef.current?.setVolume({ volume });
+        const conversation = conversationRef.current;
+        if (conversation?.isOpen()) conversation.setVolume({ volume });
       },
       setMicMuted: (muted: boolean) => {
-        conversationRef.current?.setMicMuted(muted);
+        micMuted = muted;
+        const conversation = conversationRef.current;
+        if (conversation?.isOpen()) conversation.setMicMuted(muted);
       },
       sendFeedback: (like: boolean) => {
         conversationRef.current?.sendFeedback(like);

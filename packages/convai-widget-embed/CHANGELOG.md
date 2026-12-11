@@ -1,5 +1,52 @@
 # @elevenlabs/convai-widget-embed
 
+## 0.32.0
+
+### Patch Changes
+
+- 40702e3: Keep audio tags out of a voice-capable agent's greeting when a persistent chat is restored after a reload or page change. The restored greeting showed tags such as `[happy]` that the widget had hidden before the reload.
+- 676fc00: With the side panel layout, a conversation resumed after a navigation or reload now waits in the launcher instead of reopening the panel over the new page.
+
+## 0.31.2
+
+### Patch Changes
+
+- 818c7a7: Explain every conversation failure in plain language instead of showing the raw technical reason, which is still logged to the console.
+  - A conversation stopped by a guardrail shows "The agent can't help with this topic. Start a new conversation to continue."
+  - A connection that cannot be made or is lost, and a call that reaches its time limit, each have their own message.
+  - A persistent chat stopped by a guardrail or the time limit now ends with its message instead of pausing without one.
+  - Any other failure shows "An error occurred. Please try again in a moment." A reason the server words for the visitor, such as a daily limit, is still shown.
+  - A failed file upload no longer shows the browser's error text.
+  - A call that times out in the wait queue no longer brings the greeting and its buttons back above the "all agents are busy" message.
+
+  Adds the text contents keys `guardrail_triggered_title`, `connection_failed_title`, `connection_lost_title` and `time_limit_reached_title`, each with a matching `_description`, and `error_occurred_description`.
+
+## 0.31.1
+
+## 0.31.0
+
+### Patch Changes
+
+- 7437ad0: Explain microphone problems in plain language when a call cannot start. A blocked, missing or busy microphone now shows what went wrong and how to fix it instead of the browser's raw reason (such as "Permission denied"), using six new text contents keys (`microphone_blocked_title`, `microphone_blocked_description`, and the same pair for `microphone_not_found` and `microphone_unavailable`). Error messages in the transcript are no longer red.
+
+## 0.30.0
+
+### Minor Changes
+
+- e22360f: Add a `start-collapsed` option (`start_collapsed` in the widget config): `never` (default), `mobile` for screens under 768px wide, or `always`. The launcher starts as just the agent's logo. Tapping the logo opens the full launcher, or the chat directly when chat is the only choice, and closing that chat goes back to the logo. The collapsed logo of a `dismissible` widget also opens the chat directly when chat is the only choice.
+
+## 0.29.1
+
+## 0.29.0
+
+## 0.28.1
+
+## 0.28.0
+
+## 0.27.1
+
+## 0.27.0
+
 ## 0.26.0
 
 ### Patch Changes

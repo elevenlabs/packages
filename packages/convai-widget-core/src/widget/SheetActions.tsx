@@ -317,7 +317,7 @@ function SheetTextarea({
             : text.input_placeholder_text_only.value
           : text.input_placeholder.value
       }
-      className="w-full h-full resize-none bg-base leading-5 outline-hidden text-sm text-base-primary placeholder:text-base-subtle p-3 pb-[60px] max-h-full field-sizing-content"
+      className="w-full h-full resize-none bg-base leading-5 outline-hidden text-sm pointer-coarse:text-md text-base-primary placeholder:text-base-subtle p-3 pb-[60px] max-h-full field-sizing-content"
     />
   );
 }
@@ -364,7 +364,7 @@ function SheetButtons({
 
   return (
     <>
-      <SizeTransition visible={showUploadButton.value}>
+      <SizeTransition visible={showUploadButton.value} className="pr-1.5">
         <UploadFileButton
           iconOnly
           disabled={!uploadEnabled.value}
@@ -372,10 +372,13 @@ function SheetButtons({
           className="pointer-events-auto bg-base text-base-primary hover:bg-base-hover active:bg-base-active"
         />
       </SizeTransition>
-      <div className="grow" />
-      <SizeTransition visible={showMuteButton.value} className="pr-1.5">
-        <TriggerMuteButton className="pointer-events-auto bg-base text-base-primary hover:bg-base-hover active:bg-base-active" />
+      <SizeTransition visible={showMuteButton.value}>
+        <TriggerMuteButton
+          showLevel
+          className="pointer-events-auto bg-base text-base-primary hover:bg-base-hover active:bg-base-active"
+        />
       </SizeTransition>
+      <div className="grow" />
       <SizeTransition visible={showCallButton.value} className="pr-1.5">
         {textOnly.value ? (
           <div className="group relative pointer-events-auto">
@@ -397,10 +400,14 @@ function SheetButtons({
           </div>
         ) : (
           <CallButton
-            iconOnly
+            iconOnly={isDisconnected.value}
             isDisconnected={isDisconnected.value}
             disabled={callDisabled.value}
-            className="pointer-events-auto bg-base text-base-primary hover:bg-base-hover active:bg-base-active"
+            className={cn(
+              "pointer-events-auto",
+              isDisconnected.value &&
+                "bg-base text-base-primary hover:bg-base-hover active:bg-base-active"
+            )}
           />
         )}
       </SizeTransition>

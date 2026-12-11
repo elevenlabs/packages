@@ -1,5 +1,142 @@
 # @elevenlabs/convai-widget-core
 
+## 0.32.0
+
+### Minor Changes
+
+- e5eba4a: Add a `gainDb` TTS override to the client and an `override-gain-db` attribute to the widget.
+
+### Patch Changes
+
+- 40e16c5: Move the mic level bars from the header status pill to beside the mute button, next to the text box and in the collapsed launcher. They show only when mic muting is enabled, rest as dots, and hide while muted.
+- 4f1e841: Keep the microphone muted when the user mutes it before the call finishes connecting.
+- 40702e3: Keep audio tags out of a voice-capable agent's greeting when a persistent chat is restored after a reload or page change. The restored greeting showed tags such as `[happy]` that the widget had hidden before the reload.
+- 676fc00: With the side panel layout, a conversation resumed after a navigation or reload now waits in the launcher instead of reopening the panel over the new page.
+- 56d9e0f: Show an X instead of a minus on the side panel's close button.
+- 7fcf0e3: Strip and style audio tags written in any language, such as `[차분]` or `[ríe]`, and stop leaving a space before punctuation where a tag was stripped. The widget now uses the `stripAudioTags` helper from `@elevenlabs/client`.
+- Updated dependencies [e5eba4a]
+  - @elevenlabs/client@1.41.0
+
+## 0.31.2
+
+### Patch Changes
+
+- e716ced: Change the widget footer from "Powered by ElevenAgents" to "AI powered by ElevenAgents" to disclose that users are talking to an AI.
+- 818c7a7: Explain every conversation failure in plain language instead of showing the raw technical reason, which is still logged to the console.
+  - A conversation stopped by a guardrail shows "The agent can't help with this topic. Start a new conversation to continue."
+  - A connection that cannot be made or is lost, and a call that reaches its time limit, each have their own message.
+  - A persistent chat stopped by a guardrail or the time limit now ends with its message instead of pausing without one.
+  - Any other failure shows "An error occurred. Please try again in a moment." A reason the server words for the visitor, such as a daily limit, is still shown.
+  - A failed file upload no longer shows the browser's error text.
+  - A call that times out in the wait queue no longer brings the greeting and its buttons back above the "all agents are busy" message.
+
+  Adds the text contents keys `guardrail_triggered_title`, `connection_failed_title`, `connection_lost_title` and `time_limit_reached_title`, each with a matching `_description`, and `error_occurred_description`.
+
+- f0b3c1e: Reset the Text/Voice mode toggle to voice when a conversation ends, so a new call no longer shows text mode.
+- Updated dependencies [06c497e]
+  - @elevenlabs/client@1.40.1
+
+## 0.31.1
+
+### Patch Changes
+
+- Updated dependencies [ec8d760]
+  - @elevenlabs/client@1.40.0
+
+## 0.31.0
+
+### Minor Changes
+
+- 771309e: Add `launcher_accent`, `launcher_accent_hover`, `launcher_accent_active` and `launcher_accent_primary` styles so the launcher's call button can be colored apart from the sheet. They fall back to the accent colors.
+
+### Patch Changes
+
+- 7437ad0: Explain microphone problems in plain language when a call cannot start. A blocked, missing or busy microphone now shows what went wrong and how to fix it instead of the browser's raw reason (such as "Permission denied"), using six new text contents keys (`microphone_blocked_title`, `microphone_blocked_description`, and the same pair for `microphone_not_found` and `microphone_unavailable`). Error messages in the transcript are no longer red.
+- b3b6ee5: Resuming an interrupted call from a minimized launcher now opens the widget, and the tiny launcher labels the resume button so it doesn't look like a new call. The default resume label is now "Resume call" instead of "Resume talking?".
+- 69278d2: Show live mic level bars in the status pill during a voice call. While the microphone is muted, show a mic-off icon and a "Mic muted" status instead of "Listening".
+- Updated dependencies [f18e042]
+  - @elevenlabs/client@1.39.2
+
+## 0.30.0
+
+### Minor Changes
+
+- e22360f: Add a `start-collapsed` option (`start_collapsed` in the widget config): `never` (default), `mobile` for screens under 768px wide, or `always`. The launcher starts as just the agent's logo. Tapping the logo opens the full launcher, or the chat directly when chat is the only choice, and closing that chat goes back to the logo. The collapsed logo of a `dismissible` widget also opens the chat directly when chat is the only choice.
+
+### Patch Changes
+
+- Updated dependencies [384df64]
+  - @elevenlabs/client@1.39.1
+
+## 0.29.1
+
+### Patch Changes
+
+- 25f5f0c: Stop iOS Safari from zooming in when the message or feedback input is focused, and keep the fullscreen mobile sheet on screen while the keyboard is open.
+- f40f989: Scroll the transcript to the latest message when a call resumes after a page reload. It used to stay scrolled to the top.
+- b293341: Keep the chat minimized after a page reload when the visitor minimized it, and on mobile, don't reopen a chat or call in progress fullscreen over the page. An interrupted call is offered back from the launcher instead.
+
+## 0.29.0
+
+### Minor Changes
+
+- a1dff4d: Add `launcher_base`, `launcher_base_hover`, `launcher_base_active`, `launcher_base_border`, `launcher_base_subtle`, and `launcher_base_primary` styles to color the widget launcher separately from the sheet. Each falls back to its `base` counterpart, so existing widgets look the same.
+
+### Patch Changes
+
+- 95e7e39: Stop the launcher orb from flickering when the sheet closes.
+- Updated dependencies [b309f8e]
+- Updated dependencies [a5fde30]
+- Updated dependencies [f4655f1]
+  - @elevenlabs/client@1.39.0
+
+## 0.28.1
+
+### Patch Changes
+
+- b734909: Keep "Powered by ElevenAgents" clear of the message input in the side panel and page layouts when `overlay_padding` is larger than the default.
+- b734909: Show a minus instead of an X on the minimize button of the side panel and the mobile full-screen sheet, so it no longer reads as ending the conversation.
+
+## 0.28.0
+
+### Minor Changes
+
+- 7f72021: Add a side panel layout. `layout="side-panel"` opens the chat as a full-height panel that slides in on the placement's side.
+- 365224e: Make the minimize, launcher and resize button labels translatable through `text_contents` with the new `dismiss`, `open_chat`, `expand_widget` and `collapse_widget` keys.
+
+### Patch Changes
+
+- 7f72021: Restore the chat window's scale animation when it opens and closes, which had stopped running after the Tailwind v4 upgrade.
+- Updated dependencies [bca0531]
+- Updated dependencies [194bf33]
+- Updated dependencies [232f21c]
+- Updated dependencies [12bec81]
+  - @elevenlabs/client@1.38.0
+
+## 0.27.1
+
+### Patch Changes
+
+- bbdc7e3: Make the end-call button easier to find by tinting it with the `base_error` color. In the sheet it shows its "End" label, and the mute button moves to the left of the button row.
+- Updated dependencies [9bbf514]
+  - @elevenlabs/client@1.37.1
+
+## 0.27.0
+
+### Minor Changes
+
+- 80ed76e: Add an `expand-on-carousel` setting (off by default). When it's on, the compact sheet on desktop expands when product cards arrive, unless the user has already resized it or the resize button is hidden. Cards in the compact sheet are now 240px wide.
+
+### Patch Changes
+
+- ff974be: Update `@preact/signals` to 2.11.4, the minimum version that works with Preact 11.1.
+- Updated dependencies [d88d47f]
+- Updated dependencies [5c7e913]
+- Updated dependencies [7eedbeb]
+- Updated dependencies [e1a5a46]
+- Updated dependencies [de331bc]
+  - @elevenlabs/client@1.37.0
+
 ## 0.26.0
 
 ### Minor Changes
