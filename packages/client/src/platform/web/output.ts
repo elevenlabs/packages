@@ -31,6 +31,22 @@ type WorkletMessage =
  */
 const INTERRUPT_FADE_MS = 150;
 
+/** Exponential ramps cannot reach zero, so a fade ends just above it. */
+const FADED_GAIN = 0.0001;
+
+// Fade out from the current level, starting now. A ramp starts at the previous
+// automation event, usually the volume set by the last playAudio() call. Audio
+// arrives ahead of playback, so without this anchor most of the fade could
+// already be in the past and the voice would cut out at once. Read the level
+// before cancelling: some browsers compute it from the schedule, and a second
+// interrupt during the fade would otherwise jump back to full volume.
+function fadeOut(param: AudioParam, now: number, end: number): void {
+  const current = param.value;
+  param.cancelScheduledValues(now);
+  param.setValueAtTime(current, now);
+  param.exponentialRampToValueAtTime(FADED_GAIN, end);
+}
+
 function maybePrimeIosPlayback({
   sampleRate,
   format,
@@ -189,6 +205,12 @@ export class MediaDeviceOutput
   private nextChunkId = 0;
   private interruptTimeout: ReturnType<typeof setTimeout> | null = null;
   private readonly volumeProvider: VolumeProvider;
+  // Created on the first getMediaStream() call. Taps the worklet through its
+  // own gain, which repeats the interrupt fade but not the volume.
+  private streamTap: {
+    gain: GainNode;
+    destination: MediaStreamAudioDestinationNode;
+  } | null = null;
 
   private constructor(
     private readonly context: AudioContext,
@@ -217,6 +239,20 @@ export class MediaDeviceOutput
 
   public getByteFrequencyData(buffer: Uint8Array<ArrayBuffer>): void {
     this.volumeProvider.getByteFrequencyData(buffer);
+  }
+
+  public getMediaStream(): MediaStream | undefined {
+    if (this.context.state === "closed") return undefined;
+    if (!this.streamTap) {
+      const gain = this.context.createGain();
+      // Joining mid-fade: stay quiet until the next audio, like the playback
+      if (this.interruptTimeout) gain.gain.value = FADED_GAIN;
+      const destination = this.context.createMediaStreamDestination();
+      this.worklet.connect(gain);
+      gain.connect(destination);
+      this.streamTap = { gain, destination };
+    }
+    return this.streamTap.destination.stream;
   }
 
   public addListener(listener: PlaybackListener): void {
@@ -257,6 +293,11 @@ export class MediaDeviceOutput
   public playAudio(chunk: ArrayBuffer, metadata?: OutputChunkMetadata): void {
     this.gain.gain.cancelScheduledValues(this.context.currentTime);
     this.gain.gain.value = this.volume;
+    if (this.streamTap) {
+      const tapGain = this.streamTap.gain.gain;
+      tapGain.cancelScheduledValues(this.context.currentTime);
+      tapGain.value = 1;
+    }
     if (this.interruptTimeout) {
       clearTimeout(this.interruptTimeout);
       this.interruptTimeout = null;
@@ -282,21 +323,11 @@ export class MediaDeviceOutput
     // Send interrupt message to worklet to flush queued buffers
     this.worklet.port.postMessage({ type: "interrupt" });
 
-    // Fade out from the current volume, starting now. A ramp starts at the
-    // previous automation event, usually the volume set by the last
-    // playAudio() call. Audio arrives ahead of playback, so without this
-    // anchor most of the fade could already be in the past and the voice
-    // would cut out at once. Read the volume before cancelling: some browsers
-    // compute it from the schedule, and a second interrupt during the fade
-    // would otherwise jump back to full volume.
+    // Fade out, on the stream too
     const now = this.context.currentTime;
-    const currentGain = this.gain.gain.value;
-    this.gain.gain.cancelScheduledValues(now);
-    this.gain.gain.setValueAtTime(currentGain, now);
-    this.gain.gain.exponentialRampToValueAtTime(
-      0.0001,
-      now + resetDuration / 1000
-    );
+    const fadeEnd = now + resetDuration / 1000;
+    fadeOut(this.gain.gain, now, fadeEnd);
+    if (this.streamTap) fadeOut(this.streamTap.gain.gain, now, fadeEnd);
 
     // After the fade completes, flush the queued audio and accept new audio.
     // Keep the gain down: the worklet keeps playing the old queue until the
@@ -342,6 +373,14 @@ export class MediaDeviceOutput
     releaseAudioElementStream(this.audioElement);
     disconnectAudioNode(this.gain);
     disconnectAudioNode(this.analyser);
+    if (this.streamTap) {
+      // End the stream for consumers such as a MediaRecorder
+      for (const track of this.streamTap.destination.stream.getTracks()) {
+        track.stop();
+      }
+      disconnectAudioNode(this.streamTap.gain);
+      this.streamTap = null;
+    }
     this.listeners.clear();
     this.chunkMetadata.clear();
 

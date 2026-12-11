@@ -192,6 +192,10 @@ export class VoiceConversation extends BaseConversation {
     return this.output.getVolume();
   }
 
+  public override getOutputMediaStream(): MediaStream | undefined {
+    return this.output.getMediaStream?.();
+  }
+
   public async changeInputDevice({
     sampleRate,
     format,
