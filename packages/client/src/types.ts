@@ -19,6 +19,7 @@ import type {
   ContextUsageClientEvent,
   ConversationHistoryClientEvent,
   Ping,
+  TentativeUserTranscriptionClientEvent,
   RichContentClientEvent,
 } from "@elevenlabs/types";
 
@@ -249,6 +250,19 @@ export type Callbacks = {
   onContextUsage?: (
     props: ContextUsageClientEvent["context_usage_event"]
   ) => void;
+  /**
+   * Called with the interim transcript of what the user is saying while their
+   * turn is still in progress, before the final transcript arrives through
+   * `onMessage`. Receives `{ user_transcript, event_id }`. Each call carries
+   * the whole interim text so far, which can still change, so it suits a live
+   * preview rather than the conversation record.
+   *
+   * The server only sends these events when `tentative_user_transcript` is
+   * enabled in the agent's client events.
+   */
+  onTentativeUserTranscript?: (
+    props: TentativeUserTranscriptionClientEvent["tentative_user_transcription_event"]
+  ) => void;
   // internal debug events, not to be used
   onDebug?: (props: any) => void;
   /**
@@ -298,6 +312,7 @@ export const CALLBACK_KEYS = [
   "onExternalAgentDisconnected",
   "onPing",
   "onContextUsage",
+  "onTentativeUserTranscript",
   "onDebug",
   "onIncomingEvent",
   "onOutgoingEvent",
