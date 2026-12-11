@@ -1,13 +1,13 @@
 import { signal, type ReadonlySignal } from "@preact/signals";
 import {
   SessionConnectionError,
+  stripAudioTags,
   type Callbacks,
   type DisconnectionDetails,
   type SessionConfig,
 } from "@elevenlabs/client";
 import type { TranscriptEntry } from "../contexts/conversation";
 import { agentIdOf } from "./agentId";
-import { stripAudioTags } from "./stripAudioTags";
 
 const STORAGE_KEY_PREFIX = "elevenlabs_convai_persistent_session_";
 
