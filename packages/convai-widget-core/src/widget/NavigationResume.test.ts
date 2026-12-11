@@ -10,6 +10,7 @@ import {
   vi,
 } from "vitest";
 import {
+  dropConnections,
   receivedConnections,
   receivedContextualUpdates,
   resetNavigationResumeMock,
@@ -292,6 +293,62 @@ describe("Resuming a call after a navigation", () => {
     expect(page.getByText("Microphone permission denied").all()).toHaveLength(
       0
     );
+  });
+
+  it("saves no token from an earlier call", async () => {
+    const mount = mountWidget("navigation_resume", {});
+    await startCall();
+    await expect
+      .element(page.getByText("Looking at womens boots"))
+      .toBeInTheDocument();
+    dropConnections();
+    await expect.element(callButton().first()).toBeInTheDocument();
+
+    // A host page can take the session off a call.
+    mount.addEventListener("elevenlabs-convai:call", event => {
+      delete (event as CustomEvent).detail.config.persistentSession;
+    });
+    await startCall();
+    await expect
+      .element(page.getByText("Here are the mens casual shoes"))
+      .toBeInTheDocument();
+    navigateAway(mount);
+
+    expect(storedRecord()).not.toBeNull();
+    expect(storedRecord()?.persistentSessionToken).toBeUndefined();
+  });
+
+  it("ends an offer that runs out while a resume is failing", async () => {
+    const firstMount = mountWidget();
+    await startCall();
+    await expect
+      .element(page.getByText("Looking at womens boots"))
+      .toBeInTheDocument();
+    navigateAway(firstMount);
+    sessionStorage.setItem(
+      STORAGE_KEY_PREFIX + "navigation_resume",
+      JSON.stringify({
+        ...storedRecord(),
+        recordedAt: Date.now() - 2 * 60_000 + 1000,
+      })
+    );
+
+    mountWidget();
+    vi.spyOn(navigator.mediaDevices, "getUserMedia").mockImplementation(
+      () =>
+        new Promise((_, reject) =>
+          setTimeout(
+            () => reject(new Error("Microphone permission denied")),
+            2000
+          )
+        )
+    );
+    await resumeButton().click();
+
+    await expect
+      .element(page.getByText("You ended the conversation"), { timeout: 5000 })
+      .toBeInTheDocument();
+    expect(resumeButton().all()).toHaveLength(0);
   });
 
   it("carries the agent's cards over and continues from a quick reply", async () => {

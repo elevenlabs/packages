@@ -711,6 +711,13 @@ const persistentConversations = new Map<string, PersistentConversation>();
 
 const contextualUpdates: string[] = [];
 const connections: URL[] = [];
+const openClients = new Set<{ close(code?: number, reason?: string): void }>();
+
+/** Closes every open call from the server side, like a dropped network. */
+export function dropConnections() {
+  for (const client of openClients) client.close(1006);
+  openClients.clear();
+}
 
 let sendProducts: (() => void) | null = null;
 
@@ -912,6 +919,8 @@ export const Worker = setupWorker(
       const config = AGENTS[agentId];
       const conversationId = Math.random().toString(36).substring(7);
       connections.push(new URL(client.url));
+      openClients.add(client);
+      client.addEventListener("close", () => openClients.delete(client));
 
       // An empty override means the agent waits instead of greeting.
       let overriddenFirstMessage: string | undefined;

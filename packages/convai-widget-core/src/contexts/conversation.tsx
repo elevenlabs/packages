@@ -802,6 +802,8 @@ function useConversationSetup() {
           !!widgetConfig.value.transcript_speech_sync_enabled &&
           processedConfig.connectionType !== "webrtc";
 
+        // An earlier call's token must not be saved for this one.
+        voiceSessionToken = rejoinToken;
         let lock: Promise<Conversation> | null = null;
         try {
           lockRef.current = lock = Conversation.startSession({
@@ -1302,6 +1304,8 @@ function useConversationSetup() {
           }
           if (navigationResume) {
             transcript.value = [...transcript.peek(), resumePromptEntry()];
+            // A new record restarts the expiry timer this attempt held off.
+            pendingNavigationResume.value = { ...navigationResume };
           }
         } finally {
           // A retry may already own the lock.
