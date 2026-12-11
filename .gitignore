@@ -73,3 +73,6 @@ dist
 
 # Auto-generated version files
 **/src/version.ts
+# Vitest browser failure screenshots
+__screenshots__/
+.vitest-attachments/
