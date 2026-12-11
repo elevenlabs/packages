@@ -70,7 +70,10 @@ export const Wrapper = memo(function Wrapper() {
   const resumesConversation =
     hasStoredSession.peek() || !!pendingNavigationResume.peek();
   // Reopen a conversation the visitor left mid-way, unless they minimized it or it would cover the page
-  const resumesOpen = resumesConversation && variant.peek() !== "fullscreen";
+  const resumesOpen =
+    resumesConversation &&
+    variant.peek() !== "fullscreen" &&
+    variant.peek() !== "panel";
   const expanded = useSignal(
     (config.peek().default_expanded || resumesOpen) &&
       !wasMinimized(sessionConfig.peek())

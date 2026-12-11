@@ -627,6 +627,7 @@ const codeBlock = true;
   navigation_resume: {
     ...BASIC_CONFIG,
     transcript_enabled: true,
+    text_input_enabled: true,
     mic_muting_enabled: true,
     terms_html: undefined,
     first_message: "",
