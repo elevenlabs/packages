@@ -140,11 +140,8 @@ export type BaseSessionConfig = {
    * resumes one with the `persistent_session_token` received in
    * `onConversationMetadata`.
    *
-   * `resumeOnly` makes a session that can only be resumed, never rejoined
-   * live: nothing keeps running between connections, so each reconnect
-   * continues the conversation from its stored transcript. Set it for voice
-   * calls, including the first connection. Text sessions leave it out and can
-   * be rejoined live for a short while after a disconnect.
+   * `resumeOnly` is for voice calls, from their first connection: nothing runs
+   * between connections, so each one continues from the stored transcript.
    *
    * @experimental This API is experimental and may change without following
    * semver guarantees.

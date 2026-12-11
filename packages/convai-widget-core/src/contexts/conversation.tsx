@@ -743,8 +743,7 @@ function useConversationSetup() {
         try {
           processedConfig = triggerCallEvent(
             shadowHost.value ?? element,
-            processedConfig,
-            !!navigationResume
+            processedConfig
           );
         } catch (error) {
           console.error(
@@ -1542,14 +1541,13 @@ async function getOrCreateUserId(): Promise<string> {
 
 function triggerCallEvent(
   element: HTMLElement | null,
-  config: SessionConfig,
-  navigationResume: boolean
+  config: SessionConfig
 ): SessionConfig {
   try {
     const event = new CustomEvent("elevenlabs-convai:call", {
       bubbles: true,
       composed: true,
-      detail: { config, navigationResume },
+      detail: { config },
     });
     element?.dispatchEvent(event);
     return event.detail.config;

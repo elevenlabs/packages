@@ -91,41 +91,29 @@ describe("Resuming a call after a navigation", () => {
   });
 
   it("offers the call back on the next page and continues it", async () => {
-    let sawResume: boolean | undefined;
-    const onCall = (event: Event) => {
-      sawResume = (event as CustomEvent).detail.navigationResume;
-    };
-    document.addEventListener("elevenlabs-convai:call", onCall);
+    const firstMount = mountWidget("navigation_resume", {});
+    await startCall();
+    await expect
+      .element(page.getByText("Looking at womens boots"))
+      .toBeInTheDocument();
+    navigateAway(firstMount);
 
-    try {
-      const firstMount = mountWidget("navigation_resume", {});
-      await startCall();
-      await expect
-        .element(page.getByText("Looking at womens boots"))
-        .toBeInTheDocument();
-      expect(sawResume).toBe(false);
-      navigateAway(firstMount);
+    mountWidget("navigation_resume", {});
+    await expect.element(resumeButton()).toBeInTheDocument();
+    expect(page.getByText("Here are the mens casual shoes").all()).toHaveLength(
+      0
+    );
 
-      mountWidget("navigation_resume", {});
-      await expect.element(resumeButton()).toBeInTheDocument();
-      expect(
-        page.getByText("Here are the mens casual shoes").all()
-      ).toHaveLength(0);
-
-      await resumeButton().click();
-      await expect
-        .element(page.getByRole("button", { name: "End", exact: true }))
-        .toBeInTheDocument();
-      await expect
-        .element(page.getByText("Looking at womens boots"))
-        .toBeInTheDocument();
-      expect(resumeButton().all()).toHaveLength(0);
-      expect(sawResume).toBe(true);
-      // The same conversation carries on, so the agent needs no summary.
-      expect(receivedContextualUpdates()).toHaveLength(0);
-    } finally {
-      document.removeEventListener("elevenlabs-convai:call", onCall);
-    }
+    await resumeButton().click();
+    await expect
+      .element(page.getByRole("button", { name: "End", exact: true }))
+      .toBeInTheDocument();
+    await expect
+      .element(page.getByText("Looking at womens boots"))
+      .toBeInTheDocument();
+    expect(resumeButton().all()).toHaveLength(0);
+    // The same conversation carries on, so the agent needs no summary.
+    expect(receivedContextualUpdates()).toHaveLength(0);
   });
 
   it("connects once and continues from the earlier turns without the agent's setting", async () => {
@@ -245,49 +233,35 @@ describe("Resuming a call after a navigation", () => {
     expect(storedRecord("navigation_resume_text")).toBeNull();
   });
 
-  it("continues from the earlier turns when the session can't be rejoined", async () => {
-    const firstMount = mountWidget();
-    await startCall();
-    await expect
-      .element(page.getByText("Looking at womens boots"))
-      .toBeInTheDocument();
-    navigateAway(firstMount);
-    // xi refuses a session that has ended, such as one that has settled.
-    const record = storedRecord();
-    expect(record?.persistentSessionToken).toBeTruthy();
-    sessionStorage.setItem(
-      STORAGE_KEY_PREFIX + "navigation_resume",
-      JSON.stringify({ ...record, persistentSessionToken: "expired-token" })
-    );
+  // `navigation_resume`: xi refuses a session that has ended, such as a settled one.
+  it.each(["navigation_resume", "navigation_resume_no_session"] as const)(
+    "continues from the earlier turns when %s can't be rejoined",
+    async agentId => {
+      const firstMount = mountWidget(agentId);
+      await startCall();
+      await expect
+        .element(page.getByText("Looking at womens boots"))
+        .toBeInTheDocument();
+      navigateAway(firstMount);
+      const record = storedRecord(agentId);
+      if (agentId === "navigation_resume") {
+        sessionStorage.setItem(
+          STORAGE_KEY_PREFIX + agentId,
+          JSON.stringify({ ...record, persistentSessionToken: "expired-token" })
+        );
+      } else {
+        expect(record?.persistentSessionToken).toBeUndefined();
+      }
 
-    mountWidget();
-    await resumeButton().click();
+      mountWidget(agentId);
+      await resumeButton().click();
 
-    await expect
-      .element(page.getByText("Here are the mens casual shoes"))
-      .toBeInTheDocument();
-    await expectContextualUpdate("Looking at womens boots");
-  });
-
-  it("continues from the earlier turns without persistent sessions", async () => {
-    const firstMount = mountWidget("navigation_resume_no_session");
-    await startCall();
-    await expect
-      .element(page.getByText("Looking at womens boots"))
-      .toBeInTheDocument();
-    navigateAway(firstMount);
-    expect(
-      storedRecord("navigation_resume_no_session")?.persistentSessionToken
-    ).toBeUndefined();
-
-    mountWidget("navigation_resume_no_session");
-    await resumeButton().click();
-
-    await expect
-      .element(page.getByText("Here are the mens casual shoes"))
-      .toBeInTheDocument();
-    await expectContextualUpdate("Looking at womens boots");
-  });
+      await expect
+        .element(page.getByText("Here are the mens casual shoes"))
+        .toBeInTheDocument();
+      await expectContextualUpdate("Looking at womens boots");
+    }
+  );
 
   it("offers the call back again when the call fails to start", async () => {
     const firstMount = mountWidget();
@@ -402,10 +376,13 @@ describe("Resuming a call after a navigation", () => {
       .element(page.getByText("Looking at womens boots"))
       .toBeInTheDocument();
     navigateAway(firstMount);
+    const recordedAt = storedRecord()?.recordedAt;
 
     const secondMount = mountWidget();
     await expect.element(resumeButton()).toBeInTheDocument();
     navigateAway(secondMount);
+    // Still aging from when the call ended.
+    expect(storedRecord()?.recordedAt).toBe(recordedAt);
 
     const thirdMount = mountWidget();
     await expect
@@ -418,23 +395,6 @@ describe("Resuming a call after a navigation", () => {
     mountWidget();
     await expect.element(callButton().first()).toBeInTheDocument();
     expect(resumeButton().all()).toHaveLength(0);
-  });
-
-  it("keeps the offer's window from the end of its call across pages", async () => {
-    const firstMount = mountWidget();
-    await startCall();
-    await expect
-      .element(page.getByText("Looking at womens boots"))
-      .toBeInTheDocument();
-    navigateAway(firstMount);
-    const recordedAt = storedRecord()?.recordedAt;
-    expect(recordedAt).toBeTruthy();
-
-    const secondMount = mountWidget();
-    await expect.element(resumeButton()).toBeInTheDocument();
-    navigateAway(secondMount);
-
-    expect(storedRecord()?.recordedAt).toBe(recordedAt);
   });
 
   it("shows the end screen once the offer runs out", async () => {
