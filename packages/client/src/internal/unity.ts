@@ -77,7 +77,7 @@ export type { MediaDeviceInputConfig } from "../platform/web/input.js";
 export type { MediaDeviceOutputConfig } from "../platform/web/output.js";
 
 // Public configuration/event shapes needed when Unity composes connections.
-export type { InputConfig } from "../InputController.js";
+export type { InputConfig, AudioProcessingConfig } from "../InputController.js";
 export type { OutputConfig } from "../OutputController.js";
 export type {
   ConnectionType,
