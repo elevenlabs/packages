@@ -1,4 +1,4 @@
-import type { InputConfig } from "./InputController.js";
+import type { AudioProcessingConfig, InputConfig } from "./InputController.js";
 import type {
   OutputChunkMetadata,
   OutputConfig,
@@ -197,7 +197,9 @@ export class VoiceConversation extends BaseConversation {
     format,
     preferHeadphonesForIosDevices,
     inputDeviceId,
-  }: Partial<FormatConfig> & InputConfig): Promise<void> {
+  }: Partial<FormatConfig> &
+    // Processing is fixed for the session; a new device keeps it.
+    Omit<InputConfig, keyof AudioProcessingConfig>): Promise<void> {
     try {
       await this.input.setDevice({
         inputDeviceId,

@@ -7,6 +7,10 @@ import {
 } from "../VoiceSessionSetup.js";
 import { MediaDeviceOutput } from "./output.js";
 import { MediaDeviceInput } from "./input.js";
+import {
+  resolveAudioProcessing,
+  type AudioProcessingConfig,
+} from "../../InputController.js";
 import { WebSocketConnection } from "../../utils/WebSocketConnection.js";
 import { WebRTCConnection } from "../../utils/WebRTCConnection.js";
 import { attachInputToConnection } from "../../utils/attachInputToConnection.js";
@@ -51,6 +55,9 @@ async function setupWebSocketIO(
     preferHeadphonesForIosDevices: options.preferHeadphonesForIosDevices,
     inputDeviceId: options.inputDeviceId,
     inputChunkDurationMs: options.inputChunkDurationMs,
+    echoCancellation: options.echoCancellation,
+    noiseSuppression: options.noiseSuppression,
+    autoGainControl: options.autoGainControl,
     workletPaths: options.workletPaths,
     libsampleratePath: options.libsampleratePath,
   });
@@ -93,6 +100,26 @@ async function setupWebSocketIO(
  * Handles wake lock, preliminary mic permission, platform-specific delay,
  * connection creation, and input/output setup.
  */
+/**
+ * Constraints for the stream that only triggers the permission prompt. It
+ * stays open while the session opens the microphone again, and browsers can
+ * keep the first stream's processing for the device, so when processing is
+ * turned off it has to be off here too.
+ */
+export function preliminaryAudioConstraints(
+  options: AudioProcessingConfig
+): (MediaTrackConstraints & { voiceIsolation?: boolean }) | true {
+  const processing = resolveAudioProcessing(options);
+  if (
+    processing.echoCancellation &&
+    processing.noiseSuppression &&
+    processing.autoGainControl
+  ) {
+    return true;
+  }
+  return { ...processing, voiceIsolation: processing.noiseSuppression };
+}
+
 export async function webSessionSetup(
   options: Options
 ): Promise<VoiceSessionSetupResult> {
@@ -109,7 +136,7 @@ export async function webSessionSetup(
     // Some browsers won't allow calling getSupportedConstraints or
     // enumerateDevices before getting approval for microphone access.
     preliminaryInputStream = await navigator.mediaDevices.getUserMedia({
-      audio: true,
+      audio: preliminaryAudioConstraints(options),
     });
 
     const platform = detectPlatform();
