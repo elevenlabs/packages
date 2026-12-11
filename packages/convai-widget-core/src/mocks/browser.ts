@@ -91,6 +91,11 @@ export const AGENTS = {
   },
   // Admitted from the wait queue after a delay.
   queue_admit: BASIC_CONFIG,
+  // Holds the handshake so a test can act while connecting.
+  slow_handshake: {
+    ...BASIC_CONFIG,
+    mic_muting_enabled: true,
+  },
   // The wait queue times out and the server closes with an error.
   queue_timeout: BASIC_CONFIG,
   end_call_test: {
@@ -956,8 +961,8 @@ export const Worker = setupWorker(
         );
       }
 
-      if (resumedConversation) {
-        // Holds the handshake long enough for a test to type during a resume.
+      if (resumedConversation || agentId === "slow_handshake") {
+        // Holds the handshake long enough for a test to act while connecting.
         await new Promise(resolve => setTimeout(resolve, 300));
       }
       client.send(
