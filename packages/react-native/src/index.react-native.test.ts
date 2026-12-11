@@ -11,6 +11,7 @@ vi.mock("livekit-client", () => ({
 
 const mockAudioSessionCalls: string[] = [];
 const mockCreateConnection = vi.fn();
+const mockStopAudioSession = vi.fn(async () => {});
 
 vi.mock(
   "@livekit/react-native",
@@ -23,7 +24,10 @@ vi.mock(
       AudioSession: {
         configureAudio: record("configureAudio"),
         startAudioSession: record("startAudioSession"),
-        stopAudioSession: record("stopAudioSession"),
+        stopAudioSession: async () => {
+          mockAudioSessionCalls.push("stopAudioSession");
+          await mockStopAudioSession();
+        },
       },
     };
   },
@@ -61,6 +65,7 @@ beforeAll(async () => {
 beforeEach(() => {
   mockAudioSessionCalls.length = 0;
   mockCreateConnection.mockReset();
+  mockStopAudioSession.mockReset();
 });
 
 function startSession(statuses: string[]) {
@@ -116,5 +121,36 @@ describe("reactNativeSessionSetup start failure", () => {
     expect(mockAudioSessionCalls).not.toContain("stopAudioSession");
     await result.detach();
     expect(mockAudioSessionCalls).toContain("stopAudioSession");
+  });
+});
+
+describe("reactNativeSessionSetup end session", () => {
+  it("closes the WebRTC connection, input and output when stopAudioSession rejects", async () => {
+    const failure = new Error("Session deactivation failed");
+    mockStopAudioSession.mockRejectedValue(failure);
+    const close = vi.fn();
+    const input = { close: vi.fn(async () => {}) };
+    const output = { close: vi.fn(async () => {}) };
+    const connection = Object.create(WebRTCConnection.prototype, {
+      conversationId: { value: "conv_x" },
+      input: { value: input },
+      output: { value: output },
+      onMessage: { value: () => {} },
+      onDisconnect: { value: () => {} },
+      onModeChange: { value: () => {} },
+      onOutgoingMessage: { value: () => {} },
+      close: { value: close },
+    });
+    mockCreateConnection.mockResolvedValue(connection);
+
+    const statuses: string[] = [];
+    const conversation = await startSession(statuses);
+    await expect(conversation.endSession()).rejects.toBe(failure);
+
+    expect(mockAudioSessionCalls).toContain("stopAudioSession");
+    expect(close).toHaveBeenCalledOnce();
+    expect(input.close).toHaveBeenCalledOnce();
+    expect(output.close).toHaveBeenCalledOnce();
+    expect(statuses.at(-1)).toBe("disconnected");
   });
 });
