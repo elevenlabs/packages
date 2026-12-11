@@ -1,5 +1,12 @@
 # @elevenlabs/convai-widget-embed
 
+## 0.32.0
+
+### Patch Changes
+
+- 40702e3: Keep audio tags out of a voice-capable agent's greeting when a persistent chat is restored after a reload or page change. The restored greeting showed tags such as `[happy]` that the widget had hidden before the reload.
+- 676fc00: With the side panel layout, a conversation resumed after a navigation or reload now waits in the launcher instead of reopening the panel over the new page.
+
 ## 0.31.2
 
 ### Patch Changes

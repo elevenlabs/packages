@@ -1,5 +1,16 @@
 # @elevenlabs/client
 
+## 1.41.0
+
+### Minor Changes
+
+- e5eba4a: Add a `gainDb` TTS override to the client and an `override-gain-db` attribute to the widget.
+
+### Patch Changes
+
+- Updated dependencies [e5eba4a]
+  - @elevenlabs/types@0.34.0
+
 ## 1.40.1
 
 ### Patch Changes

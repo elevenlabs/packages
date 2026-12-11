@@ -1,5 +1,22 @@
 # @elevenlabs/convai-widget-core
 
+## 0.32.0
+
+### Minor Changes
+
+- e5eba4a: Add a `gainDb` TTS override to the client and an `override-gain-db` attribute to the widget.
+
+### Patch Changes
+
+- 40e16c5: Move the mic level bars from the header status pill to beside the mute button, next to the text box and in the collapsed launcher. They show only when mic muting is enabled, rest as dots, and hide while muted.
+- 4f1e841: Keep the microphone muted when the user mutes it before the call finishes connecting.
+- 40702e3: Keep audio tags out of a voice-capable agent's greeting when a persistent chat is restored after a reload or page change. The restored greeting showed tags such as `[happy]` that the widget had hidden before the reload.
+- 676fc00: With the side panel layout, a conversation resumed after a navigation or reload now waits in the launcher instead of reopening the panel over the new page.
+- 56d9e0f: Show an X instead of a minus on the side panel's close button.
+- 7fcf0e3: Strip and style audio tags written in any language, such as `[차분]` or `[ríe]`, and stop leaving a space before punctuation where a tag was stripped. The widget now uses the `stripAudioTags` helper from `@elevenlabs/client`.
+- Updated dependencies [e5eba4a]
+  - @elevenlabs/client@1.41.0
+
 ## 0.31.2
 
 ### Patch Changes
