@@ -37,7 +37,9 @@ type ConversationHistory = Parameters<
 export function historyToTranscript(
   rows: ConversationHistory["rows"],
   conversationIndex: number,
-  stripGreetingAudioTags: boolean
+  stripGreetingAudioTags: boolean,
+  // A resumed voice call's turns render as spoken ones.
+  isText = true
 ): TranscriptEntry[] {
   return rows.map(({ index, role, text, rich_content }) =>
     rich_content
@@ -58,7 +60,7 @@ export function historyToTranscript(
             stripGreetingAudioTags && index === 0 && role === "agent"
               ? stripAudioTags(text)
               : text,
-          isText: true,
+          isText,
           conversationIndex,
         }
   );
@@ -66,16 +68,34 @@ export function historyToTranscript(
 
 export function configurePersistentSession(
   config: SessionConfig,
-  { resume, unavailable }: { resume: string | null; unavailable: boolean }
+  {
+    resume,
+    resumeOnly,
+    voiceResume,
+    unavailable,
+  }: {
+    resume: string | null;
+    resumeOnly: boolean;
+    voiceResume: boolean;
+    unavailable: boolean;
+  }
 ) {
   if (resume) {
-    config.persistentSession = { token: resume };
+    config.persistentSession = { token: resume, resumeOnly };
+  } else if (resumeOnly) {
+    // xi refuses a voice call's session unless the agent allows it, so a call
+    // without it connects as a new conversation straight away.
+    if (voiceResume) {
+      config.persistentSession = { resumeOnly };
+    } else {
+      delete config.persistentSession;
+    }
   }
-  if (!config.textOnly || unavailable) {
+  if (unavailable) {
     delete config.persistentSession;
   } else if (config.persistentSession && config.agentId) {
     // Persistent sessions are websocket only; an agent with use_rtc would
-    // otherwise route this text chat over the WebRTC data channel.
+    // otherwise route this conversation over WebRTC.
     config.connectionType = "websocket";
   }
 }

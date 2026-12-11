@@ -41,6 +41,7 @@ import {
   buildResumeContext,
   createNavigationResumeStore,
   isFirstMessageOverrideRefused,
+  navigationResumeExpiresAt,
   toTranscriptEntries,
   type NavigationResumeRecord,
 } from "../utils/navigationResume";
@@ -588,7 +589,9 @@ function useConversationSetup() {
     // Applied once the conversation exists, so a mute while connecting holds.
     let micMuted = false;
 
-    const navigationResumeStore = createNavigationResumeStore(config);
+    const navigationResumeStore = createNavigationResumeStore(config, {
+      voiceResume: !!widgetConfig.peek().voice_resume,
+    });
     const pendingNavigationResume = navigationResumeStore.pending;
     const navigationResumeMicMuted = signal(false);
     const resumePromptEntry = (): TranscriptEntry => ({
@@ -596,6 +599,7 @@ function useConversationSetup() {
       conversationIndex: conversationIndex.peek(),
     });
     let greetingOverrideRefused = false;
+    let voiceSessionToken: string | null = null;
     const initialResume = pendingNavigationResume.peek();
     if (initialResume?.turns.length) {
       transcript.value = [
@@ -645,6 +649,8 @@ function useConversationSetup() {
         if (!navigationResume) {
           pendingNavigationResume.value = null;
         }
+        // A call that kept its session rejoins it, history and all.
+        const rejoinToken = continuedCall?.persistentSessionToken ?? null;
         const retry = () =>
           value.startSession(
             element,
@@ -691,8 +697,9 @@ function useConversationSetup() {
         }
 
         // If the user started the conversation with a text message, and the
-        // agent supports it, switch to text-only mode. Persistent sessions are
-        // text only, so a resume does the same; a continued call stays voice.
+        // agent supports it, switch to text-only mode. The stored session is
+        // always a text conversation, so resuming it is text-only too; a
+        // continued call stays voice, even when it rejoins its session.
         if (
           (initialMessage &&
             !continuedCall &&
@@ -709,6 +716,7 @@ function useConversationSetup() {
         // Skips the greeting; the agent must allow first message overrides.
         if (
           navigationResume &&
+          !rejoinToken &&
           firstMessage.peek() &&
           !greetingOverrideRefused
         ) {
@@ -717,11 +725,14 @@ function useConversationSetup() {
           processedConfig.overrides.agent.firstMessage = "";
         }
         configurePersistentSession(processedConfig, {
-          resume,
+          resume: resume ?? rejoinToken,
+          // A voice call ends with its connection, so xi has nothing to relay.
+          resumeOnly: !processedConfig.textOnly,
+          voiceResume: !!widgetConfig.value.voice_resume,
           unavailable: persistenceUnavailable,
         });
         if (
-          !processedConfig.persistentSession &&
+          !(processedConfig.persistentSession && processedConfig.textOnly) &&
           storedSession.hasStoredSession.peek()
         ) {
           // A voice call cannot continue the paused text conversation, so
@@ -756,7 +767,7 @@ function useConversationSetup() {
         conversationTextOnly.value = processedConfig.textOnly ?? false;
         queueStatus.value = null;
         resetAgentResponseState();
-        isResuming.value = !!resume;
+        isResuming.value = !!resume || !!rejoinToken;
         // A kept transcript renders its greeting as before; a replayed one
         // holds the greeting as a stored row.
         if (!keepTranscript) {
@@ -791,6 +802,8 @@ function useConversationSetup() {
           !!widgetConfig.value.transcript_speech_sync_enabled &&
           processedConfig.connectionType !== "webrtc";
 
+        // An earlier call's token must not be saved for this one.
+        voiceSessionToken = rejoinToken;
         let lock: Promise<Conversation> | null = null;
         try {
           lockRef.current = lock = Conversation.startSession({
@@ -812,21 +825,29 @@ function useConversationSetup() {
               canSendFeedback.value = props.canSendFeedback;
             },
             onConversationMetadata: ({ persistent_session_token }) => {
-              if (persistent_session_token) {
+              if (!persistent_session_token) return;
+              if (processedConfig.textOnly) {
                 storedSession.store(persistent_session_token);
+              } else {
+                voiceSessionToken = persistent_session_token;
               }
             },
             onConversationHistory: ({ rows }) => {
               if (keepTranscript) return;
               // Replayed rows predate everything this segment has added, such
-              // as the message that triggered the resume.
+              // as the message that triggered the resume, and replace the turns
+              // a continued call showed while it was offered.
+              const added = transcript
+                .peek()
+                .slice(rejoinToken ? (navigationResume?.turns.length ?? 0) : 0);
               transcript.value = [
                 ...historyToTranscript(
                   rows,
                   conversationIndex.peek(),
-                  !!firstMessage.peek() && stripFirstMessageAudioTags.peek()
+                  !!firstMessage.peek() && stripFirstMessageAudioTags.peek(),
+                  !!processedConfig.textOnly
                 ),
-                ...transcript.peek(),
+                ...added,
               ];
             },
             onMessage: ({
@@ -1180,7 +1201,7 @@ function useConversationSetup() {
             // TODO: Remove the delay once BE can handle it
             setTimeout(() => {
               if (!instance.isOpen()) return;
-              if (navigationResume) {
+              if (navigationResume && !rejoinToken) {
                 instance.sendContextualUpdate(
                   buildResumeContext(navigationResume.turns)
                 );
@@ -1199,6 +1220,21 @@ function useConversationSetup() {
           if (refusedBeforeStart || greetingRefused(e)) {
             lockRef.current = null;
             return retry();
+          }
+          if (
+            navigationResume &&
+            rejoinToken &&
+            isPersistentSessionRefused(e)
+          ) {
+            // The session is gone, so continue it from the carried-over turns.
+            lockRef.current = null;
+            return value.startSession(
+              element,
+              initialMessage,
+              initialMessageOptions,
+              undefined,
+              { ...navigationResume, persistentSessionToken: undefined }
+            );
           }
           if (
             processedConfig.persistentSession &&
@@ -1268,6 +1304,8 @@ function useConversationSetup() {
           }
           if (navigationResume) {
             transcript.value = [...transcript.peek(), resumePromptEntry()];
+            // A new record restarts the expiry timer this attempt held off.
+            pendingNavigationResume.value = { ...navigationResume };
           }
         } finally {
           // A retry may already own the lock.
@@ -1297,7 +1335,11 @@ function useConversationSetup() {
         );
       },
       storeNavigationResume: ({ micMuted }: { micMuted: boolean }) => {
-        if (!config.peek().persistentSession) return;
+        if (
+          !config.peek().persistentSession &&
+          !widgetConfig.peek().voice_resume
+        )
+          return;
         const conversation = conversationRef.current;
         if (!conversation?.isOpen()) {
           navigationResumeStore.carryOver();
@@ -1307,11 +1349,13 @@ function useConversationSetup() {
         navigationResumeStore.save(transcript.peek(), {
           micMuted,
           conversationId: conversation.getId(),
+          persistentSessionToken: voiceSessionToken ?? undefined,
         });
       },
       /** Ends the conversation for good; a persistent session is forgotten. */
       endSession: async () => {
         storedSession.clear();
+        voiceSessionToken = null;
         navigationResumeStore.clear();
         // Declining an interrupted call shows its end screen; nothing is live.
         const pending = pendingNavigationResume.peek();
@@ -1440,6 +1484,22 @@ function useConversationSetup() {
     };
     return value;
   }, [config]);
+
+  // An offer left unanswered ends like a declined one, showing the end screen and
+  // its rating, once its call can no longer be continued.
+  useSignalEffect(() => {
+    const pending = conversation.pendingNavigationResume.value;
+    if (!pending) return;
+    const timer = setTimeout(
+      () => {
+        if (conversation.pendingNavigationResume.peek() && !lockRef.current) {
+          void conversation.endSession();
+        }
+      },
+      Math.max(0, navigationResumeExpiresAt(pending) - Date.now())
+    );
+    return () => clearTimeout(timer);
+  });
 
   useSignalEffect(() => {
     const richContent = firstMessageRichContent.value;

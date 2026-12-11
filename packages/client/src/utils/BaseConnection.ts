@@ -136,14 +136,17 @@ export type BaseSessionConfig = {
   userId?: string;
   environment?: string;
   /**
-   * Text-only, websocket-only. `true` starts a resumable conversation and
-   * `{ token }` resumes one with the `persistent_session_token` received in
+   * Websocket-only. `true` starts a resumable conversation and `{ token }`
+   * resumes one with the `persistent_session_token` received in
    * `onConversationMetadata`.
+   *
+   * `resumeOnly` is for voice calls, from their first connection: nothing runs
+   * between connections, so each one continues from the stored transcript.
    *
    * @experimental This API is experimental and may change without following
    * semver guarantees.
    */
-  persistentSession?: true | { token: string };
+  persistentSession?: true | { token?: string; resumeOnly?: boolean };
 };
 
 export type ConnectionType = "websocket" | "webrtc";
