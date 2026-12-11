@@ -238,6 +238,7 @@ declare global {
     getTracks(): MediaStreamTrack[];
     getAudioTracks(): MediaStreamTrack[];
     addTrack(track: MediaStreamTrack): void;
+    removeTrack(track: MediaStreamTrack): void;
   }
 
   // -------------------------------------------------------------------------

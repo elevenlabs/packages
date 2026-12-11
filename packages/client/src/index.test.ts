@@ -544,6 +544,50 @@ describe("Audio alignment playback", () => {
   });
 });
 
+describe("Output media stream", () => {
+  // 1s of a 440 Hz tone at pcm_16000
+  const TONE_1S = (() => {
+    const samples = new Int16Array(16000);
+    for (let i = 0; i < samples.length; i++) {
+      samples[i] = Math.round(Math.sin((2 * Math.PI * 440 * i) / 16000) * 8000);
+    }
+    return btoa(String.fromCharCode(...new Uint8Array(samples.buffer)));
+  })();
+
+  it("carries the agent's voice while playback is muted, and ends with the session", async () => {
+    const { server, conversation, sendAudio } = await startPlaybackSession(
+      "output-media-stream",
+      {}
+    );
+    const stream = conversation.getOutputMediaStream();
+    expect(stream).toBeInstanceOf(MediaStream);
+    expect(conversation.getOutputMediaStream()).toBe(stream);
+    const [track] = stream!.getAudioTracks();
+    expect(track?.readyState).toBe("live");
+
+    const listener = new AudioContext();
+    const analyser = listener.createAnalyser();
+    listener.createMediaStreamSource(stream!).connect(analyser);
+    const samples = new Float32Array(analyser.fftSize);
+    const peak = () => {
+      analyser.getFloatTimeDomainData(samples);
+      return Math.max(...samples.map(Math.abs));
+    };
+
+    conversation.setVolume({ volume: 0 });
+    sendAudio(1, { audio: TONE_1S });
+    await vi.waitFor(() => expect(peak()).toBeGreaterThan(0.1), {
+      timeout: 2000,
+    });
+    expect(conversation.getOutputVolume()).toBe(0);
+
+    await conversation.endSession();
+    expect(track?.readyState).toBe("ended");
+    await listener.close();
+    server.close();
+  });
+});
+
 describe("Agent speaker playback", () => {
   async function startSpeakerSession(path: string) {
     const onAgentSpeakerChange = vi.fn();
