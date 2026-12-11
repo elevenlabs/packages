@@ -8,14 +8,45 @@ export type InputDeviceConfig = {
   preferHeadphonesForIosDevices?: boolean;
 };
 
-export type InputConfig = InputDeviceConfig & {
-  onError?(message: string, context?: unknown): void;
+/**
+ * The browser's processing of microphone audio. Each option defaults to
+ * `true`, which suits most calls on speakers.
+ *
+ * On headphones, turning off `echoCancellation` (and often
+ * `noiseSuppression`) avoids the moment at the start of a call when the
+ * browser's echo canceller is still adapting and can swallow the user's
+ * first words, and the muffled sound noise suppression can cause.
+ */
+export type AudioProcessingConfig = {
+  /** Remove the agent's voice picked up from the speakers. Default: true. */
+  echoCancellation?: boolean;
   /**
-   * Duration of each microphone audio chunk sent to the agent, in milliseconds.
-   * Only applies to the WebSocket input path (AudioWorklet). Default: 25.
+   * Reduce background noise. Default: true. Turning it off also turns off
+   * the browser's voice isolation where supported.
    */
-  inputChunkDurationMs?: number;
+  noiseSuppression?: boolean;
+  /** Keep the microphone level steady. Default: true. */
+  autoGainControl?: boolean;
 };
+
+/** Fills in the defaults of an {@link AudioProcessingConfig}. */
+export function resolveAudioProcessing({
+  echoCancellation = true,
+  noiseSuppression = true,
+  autoGainControl = true,
+}: AudioProcessingConfig = {}): Required<AudioProcessingConfig> {
+  return { echoCancellation, noiseSuppression, autoGainControl };
+}
+
+export type InputConfig = InputDeviceConfig &
+  AudioProcessingConfig & {
+    onError?(message: string, context?: unknown): void;
+    /**
+     * Duration of each microphone audio chunk sent to the agent, in milliseconds.
+     * Only applies to the WebSocket input path (AudioWorklet). Default: 25.
+     */
+    inputChunkDurationMs?: number;
+  };
 
 export type InputMessageEvent = MessageEvent<[Uint8Array, number]>;
 export type InputListener = (event: InputMessageEvent) => void;
