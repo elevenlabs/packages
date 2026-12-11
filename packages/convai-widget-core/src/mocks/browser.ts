@@ -495,6 +495,14 @@ const codeBlock = true;
     default_expanded: true,
     first_message: "",
   },
+  dictation: {
+    ...TEXT_CHAT_CONFIG,
+    dictation_enabled: true,
+  },
+  dictation_unavailable: {
+    ...TEXT_CHAT_CONFIG,
+    dictation_enabled: true,
+  },
   no_file_upload: {
     ...BASIC_CONFIG,
     text_only: true,
@@ -859,6 +867,40 @@ export const Worker = setupWorker(
       return HttpResponse.error();
     }
   ),
+  http.post<{ agentId: string }>(
+    `${import.meta.env.VITE_SERVER_URL_US}/v1/convai/agents/:agentId/widget/dictation-token`,
+    ({ params }) =>
+      params.agentId === "dictation"
+        ? HttpResponse.json({ token: "sutkn_test", model_id: "scribe_test" })
+        : HttpResponse.json({ detail: "dictation_disabled" }, { status: 403 })
+  ),
+  ws
+    .link(`${import.meta.env.VITE_WEBSOCKET_URL_US}/v1/speech-to-text/realtime`)
+    .addEventListener("connection", ({ client }) => {
+      client.send(
+        JSON.stringify({ message_type: "session_started", session_id: "s1" })
+      );
+      let heardAudio = false;
+      client.addEventListener("message", event => {
+        const data = JSON.parse(String(event.data));
+        if (data.commit) {
+          client.send(
+            JSON.stringify({
+              message_type: "committed_transcript",
+              text: "hello world",
+            })
+          );
+        } else if (!heardAudio) {
+          heardAudio = true;
+          client.send(
+            JSON.stringify({
+              message_type: "partial_transcript",
+              text: "hello",
+            })
+          );
+        }
+      });
+    }),
   http.post(
     `${import.meta.env.VITE_SERVER_URL_US}/v1/convai/conversations/:conversationId/files`,
     async ({ request }) => {
