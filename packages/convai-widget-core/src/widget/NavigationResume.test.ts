@@ -376,7 +376,7 @@ describe("Resuming a call after a navigation", () => {
     expect(receivedContextualUpdates()).toHaveLength(0);
   });
 
-  it("opens a long call in the side panel at its latest message", async () => {
+  it("waits in the launcher with the side panel, then opens at the latest message", async () => {
     await page.viewport(1280, 800);
     const record: NavigationResumeRecord = {
       recordedAt: Date.now(),
@@ -396,6 +396,11 @@ describe("Resuming a call after a navigation", () => {
       "persistent-session": "true",
       layout: "side-panel",
     });
+
+    const messageButton = page.getByRole("button", { name: "Message" });
+    await expect.element(messageButton).toBeInTheDocument();
+    expect(page.getByText("Message number 29").all()).toHaveLength(0);
+    await messageButton.click();
 
     const latest = page.getByText("Message number 29");
     await expect.element(latest).toBeInTheDocument();
