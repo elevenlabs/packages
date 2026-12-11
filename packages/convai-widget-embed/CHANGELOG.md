@@ -1,5 +1,7 @@
 # @elevenlabs/convai-widget-embed
 
+## 0.33.0
+
 ## 0.32.0
 
 ### Patch Changes

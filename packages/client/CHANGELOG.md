@@ -1,5 +1,11 @@
 # @elevenlabs/client
 
+## 1.42.0
+
+### Minor Changes
+
+- 52056ca: When the agent allows it, a voice call resumed after a page navigation continues the same conversation. The offer to resume ends after two minutes and shows the end of the call. Adds a `resumeOnly` option to `persistentSession`.
+
 ## 1.41.0
 
 ### Minor Changes

@@ -1,5 +1,16 @@
 # @elevenlabs/convai-widget-core
 
+## 0.33.0
+
+### Minor Changes
+
+- 52056ca: When the agent allows it, a voice call resumed after a page navigation continues the same conversation. The offer to resume ends after two minutes and shows the end of the call. Adds a `resumeOnly` option to `persistentSession`.
+
+### Patch Changes
+
+- Updated dependencies [52056ca]
+  - @elevenlabs/client@1.42.0
+
 ## 0.32.0
 
 ### Minor Changes
