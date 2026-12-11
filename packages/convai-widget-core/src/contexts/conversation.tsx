@@ -585,6 +585,8 @@ function useConversationSetup() {
     // Set once the workspace refuses persistent sessions, so later starts in
     // this widget instance skip the refused handshake.
     let persistenceUnavailable = false;
+    // Applied once the conversation exists, so a mute while connecting holds.
+    let micMuted = false;
 
     const navigationResumeStore = createNavigationResumeStore(config);
     const pendingNavigationResume = navigationResumeStore.pending;
@@ -793,6 +795,11 @@ function useConversationSetup() {
         try {
           lockRef.current = lock = Conversation.startSession({
             ...processedConfig,
+            onConversationCreated: conversation => {
+              if (micMuted && conversation.type === "voice") {
+                conversation.setMicMuted(true);
+              }
+            },
             onModeChange: props => {
               mode.value = props.mode;
               speechReveal.onModeChange(props.mode);
@@ -1344,6 +1351,7 @@ function useConversationSetup() {
         if (conversation?.isOpen()) conversation.setVolume({ volume });
       },
       setMicMuted: (muted: boolean) => {
+        micMuted = muted;
         const conversation = conversationRef.current;
         if (conversation?.isOpen()) conversation.setMicMuted(muted);
       },
