@@ -1,5 +1,5 @@
 ---
-"@elevenlabs/convai-widget-core": patch
+"@elevenlabs/convai-widget-core": minor
 ---
 
-Update Preact to 11.2.
+Update Preact to 11.3.
