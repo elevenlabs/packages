@@ -65,7 +65,14 @@ function installOutputEnvironment() {
   }
 
   vi.stubGlobal("Audio", RecordingAudio);
+  const documentListeners = new Map<string, EventListener>();
   vi.stubGlobal("document", {
+    addEventListener: vi.fn((type: string, listener: EventListener) => {
+      documentListeners.set(type, listener);
+    }),
+    removeEventListener: vi.fn((type: string) => {
+      documentListeners.delete(type);
+    }),
     body: {
       appendChild: (element: FakeAudio) => {
         element.parentNode = { removeChild };
@@ -103,7 +110,9 @@ function installOutputEnvironment() {
   };
   const audioContext = {
     sampleRate: OUTPUT.sampleRate,
-    state: "running" as AudioContextState,
+    state: "running" as string,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
     close: vi.fn().mockResolvedValue(undefined),
     resume: vi.fn().mockResolvedValue(undefined),
     createAnalyser: vi.fn(() => analyser),
@@ -125,6 +134,7 @@ function installOutputEnvironment() {
     analyser,
     audioContext,
     audios,
+    documentListeners,
     gain,
     port,
     removeChild,
@@ -360,5 +370,46 @@ describe("MediaDeviceOutput.interrupt", () => {
 
     output.playAudio(new ArrayBuffer(2));
     expect(env.gain.gain.value).toBe(1);
+  });
+});
+
+describe("MediaDeviceOutput stalled context", () => {
+  afterEach(() => {
+    vi.mocked(loadAudioConcatProcessor).mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  it("resumes a stalled context, retrying on the next gesture until it runs", async () => {
+    const env = installOutputEnvironment();
+    const output = await MediaDeviceOutput.create(OUTPUT);
+    const onStateChange = env.audioContext.addEventListener.mock
+      .calls[0]?.[1] as () => void;
+    env.audioContext.resume.mockClear();
+
+    env.audioContext.state = "interrupted";
+    onStateChange();
+    expect(env.audioContext.resume).toHaveBeenCalledOnce();
+    expect([...env.documentListeners.keys()]).toEqual([
+      "touchend",
+      "click",
+      "keydown",
+    ]);
+
+    env.documentListeners.get("touchend")?.(new Event("touchend"));
+    expect(env.audioContext.resume).toHaveBeenCalledTimes(2);
+    expect(env.audios[0]?.play).toHaveBeenCalled();
+
+    env.audioContext.state = "running";
+    onStateChange();
+    expect(env.documentListeners.size).toBe(0);
+
+    env.audioContext.state = "suspended";
+    onStateChange();
+    await output.close();
+    expect(env.documentListeners.size).toBe(0);
+    expect(env.audioContext.removeEventListener).toHaveBeenCalledWith(
+      "statechange",
+      onStateChange
+    );
   });
 });
