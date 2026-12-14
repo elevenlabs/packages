@@ -151,6 +151,8 @@ describe("SpeechReveal", () => {
   it("keeps waiting for audio while earlier audio is still playing", () => {
     reveal.onAlignmentReceived();
     reveal.onModeChange("speaking");
+    // 10s of earlier audio
+    reveal.onAlignmentPlayback(EVENT_ID - 1, alignmentFor("x".repeat(1000)));
     addMessage("Hello there.");
 
     vi.advanceTimersByTime(PENDING_TIMEOUT_MS * 2);
@@ -158,6 +160,16 @@ describe("SpeechReveal", () => {
 
     reveal.onModeChange("listening");
     vi.advanceTimersByTime(PENDING_TIMEOUT_MS);
+    expect(shown()).toEqual(["Hello there."]);
+  });
+
+  it("shows a message in full if the agent is speaking but no audio plays", () => {
+    reveal.onAlignmentReceived();
+    reveal.onModeChange("speaking");
+    addMessage("Hello there.");
+
+    vi.advanceTimersByTime(PENDING_TIMEOUT_MS);
+
     expect(shown()).toEqual(["Hello there."]);
   });
 
