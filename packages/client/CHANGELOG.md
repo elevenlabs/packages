@@ -1,5 +1,11 @@
 # @elevenlabs/client
 
+## 1.42.1
+
+### Patch Changes
+
+- 94a7556: Upgrade `livekit-client` to 2.26.2, which fixes media subscription breaking in Chrome 160.
+
 ## 1.42.0
 
 ### Minor Changes

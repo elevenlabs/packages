@@ -1,5 +1,12 @@
 # @elevenlabs/convai-widget-core
 
+## 0.33.1
+
+### Patch Changes
+
+- Updated dependencies [94a7556]
+  - @elevenlabs/client@1.42.1
+
 ## 0.33.0
 
 ### Minor Changes
