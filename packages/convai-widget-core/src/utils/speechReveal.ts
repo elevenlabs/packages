@@ -38,7 +38,6 @@ function isVoiceAgentMessage(
 export class SpeechReveal {
   private alignmentAvailable = false;
   private mode: Mode = "listening";
-  private playbackEndsAt = 0;
   private readonly turns = new Map<number, Turn>();
   private tickTimer: ReturnType<typeof setTimeout> | null = null;
   private settleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -51,13 +50,6 @@ export class SpeechReveal {
 
   onAlignmentPlayback(eventId: number, alignment: AudioAlignmentEvent) {
     this.alignmentAvailable = true;
-    const last = alignment.chars.length - 1;
-    this.playbackEndsAt = Math.max(
-      this.playbackEndsAt,
-      Date.now() +
-        (alignment.char_start_times_ms[last] ?? 0) +
-        (alignment.char_durations_ms[last] ?? 0)
-    );
     let turn = this.turns.get(eventId);
     if (!turn) {
       // Already shown in full
@@ -142,7 +134,6 @@ export class SpeechReveal {
     this.turns.clear();
     this.alignmentAvailable = false;
     this.mode = "listening";
-    this.playbackEndsAt = 0;
   }
 
   private messageIndices(eventId: number) {
@@ -178,11 +169,8 @@ export class SpeechReveal {
     turn.pendingTimer = setTimeout(() => {
       turn.pendingTimer = undefined;
       if (turn.state !== "pending") return;
-      // Earlier audio may still be playing, unless playback has stalled
-      if (
-        this.mode === "speaking" &&
-        Date.now() < this.playbackEndsAt + SETTLE_MS
-      ) {
+      // Earlier audio may still be playing
+      if (this.mode === "speaking") {
         this.armPendingTimer(eventId, turn);
         return;
       }
