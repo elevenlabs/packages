@@ -209,22 +209,27 @@ export class MediaDeviceOutput
       context.sampleRate
     );
     // iOS suspends the context or pauses the element, e.g. when the audio session changes
-    this.context.addEventListener("statechange", this.checkPlayback);
+    this.context.addEventListener("statechange", this.handleStateChange);
     this.audioElement.addEventListener("pause", this.checkPlayback);
     this.audioElement.addEventListener("playing", this.checkPlayback);
-    this.checkPlayback();
+    this.handleStateChange();
   }
 
   private resumeOnGesture = false;
 
-  private readonly checkPlayback = () => {
-    const stalled =
-      this.context.state !== "closed" &&
-      (this.context.state !== "running" || this.audioElement.paused);
-    if (stalled) {
+  private readonly handleStateChange = () => {
+    if (this.context.state !== "running" && this.context.state !== "closed") {
       this.resume();
     }
-    this.setResumeOnGesture(stalled);
+    this.checkPlayback();
+  };
+
+  // A blocked play() can fire pause again, so a paused element waits for a gesture
+  private readonly checkPlayback = () => {
+    this.setResumeOnGesture(
+      this.context.state !== "closed" &&
+        (this.context.state !== "running" || this.audioElement.paused)
+    );
   };
 
   private readonly resume = () => {
@@ -373,7 +378,7 @@ export class MediaDeviceOutput
       this.interruptTimeout = null;
     }
 
-    this.context.removeEventListener("statechange", this.checkPlayback);
+    this.context.removeEventListener("statechange", this.handleStateChange);
     this.audioElement.removeEventListener("pause", this.checkPlayback);
     this.audioElement.removeEventListener("playing", this.checkPlayback);
     this.setResumeOnGesture(false);

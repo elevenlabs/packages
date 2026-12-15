@@ -421,13 +421,14 @@ describe("MediaDeviceOutput stalled context", () => {
     );
   });
 
-  it("keeps retrying while the element is paused, even with the context running", async () => {
+  it("retries a paused element on the next gesture, even with the context running", async () => {
     const env = installOutputEnvironment();
     const output = await MediaDeviceOutput.create(OUTPUT);
     const audio = env.audios[0]!;
 
     audio.paused = true;
     audio.listeners.get("pause")?.();
+    expect(audio.play).not.toHaveBeenCalled();
     expect(env.documentListeners.size).toBe(3);
 
     env.documentListeners.get("touchend")?.(new Event("touchend"));
