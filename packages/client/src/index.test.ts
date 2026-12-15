@@ -1310,6 +1310,9 @@ describe("Volume Control", () => {
         audioWorklet: {
           addModule: vi.fn(() => Promise.resolve()),
         },
+        state: "running",
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
         resume: vi.fn(() => Promise.resolve()),
         close: vi.fn(() => Promise.resolve()),
       };
@@ -1403,6 +1406,9 @@ describe("Volume Control", () => {
         audioWorklet: {
           addModule: vi.fn(() => Promise.resolve()),
         },
+        state: "running",
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
         resume: vi.fn(() => Promise.resolve()),
         close: vi.fn(() => Promise.resolve()),
       };
@@ -1527,6 +1533,9 @@ describe("Volume Control", () => {
         audioWorklet: {
           addModule: vi.fn(() => Promise.resolve()),
         },
+        state: "running",
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
         resume: vi.fn(() => Promise.resolve()),
         close: vi.fn(() => Promise.resolve()),
       };

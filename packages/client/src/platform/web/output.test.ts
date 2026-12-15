@@ -26,7 +26,15 @@ class FakeAudio {
   autoplay = false;
   style = { display: "" };
   parentNode: { removeChild: (child: FakeAudio) => void } | null = null;
+  paused = false;
   private currentSrcObject: unknown = null;
+  readonly listeners = new Map<string, () => void>();
+  addEventListener = vi.fn((type: string, listener: () => void) => {
+    this.listeners.set(type, listener);
+  });
+  removeEventListener = vi.fn((type: string) => {
+    this.listeners.delete(type);
+  });
   load = vi.fn();
   pause = vi.fn();
   play = vi.fn().mockResolvedValue(undefined);
@@ -65,7 +73,14 @@ function installOutputEnvironment() {
   }
 
   vi.stubGlobal("Audio", RecordingAudio);
+  const documentListeners = new Map<string, EventListener>();
   vi.stubGlobal("document", {
+    addEventListener: vi.fn((type: string, listener: EventListener) => {
+      documentListeners.set(type, listener);
+    }),
+    removeEventListener: vi.fn((type: string) => {
+      documentListeners.delete(type);
+    }),
     body: {
       appendChild: (element: FakeAudio) => {
         element.parentNode = { removeChild };
@@ -103,7 +118,9 @@ function installOutputEnvironment() {
   };
   const audioContext = {
     sampleRate: OUTPUT.sampleRate,
-    state: "running" as AudioContextState,
+    state: "running" as string,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
     close: vi.fn().mockResolvedValue(undefined),
     resume: vi.fn().mockResolvedValue(undefined),
     createAnalyser: vi.fn(() => analyser),
@@ -125,6 +142,7 @@ function installOutputEnvironment() {
     analyser,
     audioContext,
     audios,
+    documentListeners,
     gain,
     port,
     removeChild,
@@ -360,5 +378,67 @@ describe("MediaDeviceOutput.interrupt", () => {
 
     output.playAudio(new ArrayBuffer(2));
     expect(env.gain.gain.value).toBe(1);
+  });
+});
+
+describe("MediaDeviceOutput stalled context", () => {
+  afterEach(() => {
+    vi.mocked(loadAudioConcatProcessor).mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  it("resumes a stalled context, retrying on the next gesture until it runs", async () => {
+    const env = installOutputEnvironment();
+    const output = await MediaDeviceOutput.create(OUTPUT);
+    const onStateChange = env.audioContext.addEventListener.mock
+      .calls[0]?.[1] as () => void;
+    env.audioContext.resume.mockClear();
+
+    env.audioContext.state = "interrupted";
+    onStateChange();
+    expect(env.audioContext.resume).toHaveBeenCalledOnce();
+    expect([...env.documentListeners.keys()]).toEqual([
+      "touchend",
+      "click",
+      "keydown",
+    ]);
+
+    env.documentListeners.get("touchend")?.(new Event("touchend"));
+    expect(env.audioContext.resume).toHaveBeenCalledTimes(2);
+    expect(env.audios[0]?.play).toHaveBeenCalled();
+
+    env.audioContext.state = "running";
+    onStateChange();
+    expect(env.documentListeners.size).toBe(0);
+
+    env.audioContext.state = "suspended";
+    onStateChange();
+    await output.close();
+    expect(env.documentListeners.size).toBe(0);
+    expect(env.audioContext.removeEventListener).toHaveBeenCalledWith(
+      "statechange",
+      onStateChange
+    );
+  });
+
+  it("retries a paused element on the next gesture, even with the context running", async () => {
+    const env = installOutputEnvironment();
+    const output = await MediaDeviceOutput.create(OUTPUT);
+    const audio = env.audios[0]!;
+
+    audio.paused = true;
+    audio.listeners.get("pause")?.();
+    expect(audio.play).not.toHaveBeenCalled();
+    expect(env.documentListeners.size).toBe(3);
+
+    env.documentListeners.get("touchend")?.(new Event("touchend"));
+    expect(audio.play).toHaveBeenCalled();
+
+    audio.paused = false;
+    audio.listeners.get("playing")?.();
+    expect(env.documentListeners.size).toBe(0);
+
+    await output.close();
+    expect(audio.listeners.size).toBe(0);
   });
 });

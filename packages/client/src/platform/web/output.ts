@@ -31,6 +31,9 @@ type WorkletMessage =
  */
 const INTERRUPT_FADE_MS = 150;
 
+// iOS only lets a stalled context resume during a user gesture
+const RESUME_EVENTS = ["touchend", "click", "keydown"] as const;
+
 function maybePrimeIosPlayback({
   sampleRate,
   format,
@@ -205,6 +208,47 @@ export class MediaDeviceOutput
       analyser,
       context.sampleRate
     );
+    // iOS suspends the context or pauses the element, e.g. when the audio session changes
+    this.context.addEventListener("statechange", this.handleStateChange);
+    this.audioElement.addEventListener("pause", this.checkPlayback);
+    this.audioElement.addEventListener("playing", this.checkPlayback);
+    this.handleStateChange();
+  }
+
+  private resumeOnGesture = false;
+
+  private readonly handleStateChange = () => {
+    if (this.context.state !== "running" && this.context.state !== "closed") {
+      this.resume();
+    }
+    this.checkPlayback();
+  };
+
+  // A blocked play() can fire pause again, so a paused element waits for a gesture
+  private readonly checkPlayback = () => {
+    this.setResumeOnGesture(
+      this.context.state !== "closed" &&
+        (this.context.state !== "running" || this.audioElement.paused)
+    );
+  };
+
+  private readonly resume = () => {
+    void this.context.resume().catch(() => {});
+    void this.audioElement.play().catch(() => {});
+  };
+
+  private setResumeOnGesture(enabled: boolean) {
+    if (enabled === this.resumeOnGesture || typeof document === "undefined") {
+      return;
+    }
+    this.resumeOnGesture = enabled;
+    for (const event of RESUME_EVENTS) {
+      if (enabled) {
+        document.addEventListener(event, this.resume, true);
+      } else {
+        document.removeEventListener(event, this.resume, true);
+      }
+    }
   }
 
   public getAnalyser(): AnalyserNode {
@@ -333,6 +377,11 @@ export class MediaDeviceOutput
       clearTimeout(this.interruptTimeout);
       this.interruptTimeout = null;
     }
+
+    this.context.removeEventListener("statechange", this.handleStateChange);
+    this.audioElement.removeEventListener("pause", this.checkPlayback);
+    this.audioElement.removeEventListener("playing", this.checkPlayback);
+    this.setResumeOnGesture(false);
 
     // The message listener closes over this output. Remove it and close the
     // port before tearing down the element, or Chromium retains both.
