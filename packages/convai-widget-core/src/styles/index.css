@@ -116,6 +116,8 @@
         --el-viewport-height,
         calc(100% + 2 * var(--el-overlay-padding))
       );
+      /* Hides the page around it, which shows through the iOS keyboard */
+      box-shadow: 0 0 0 100vmax var(--el-base);
       transition-property: opacity, scale, transform, translate;
     }
   }
