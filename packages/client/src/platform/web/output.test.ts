@@ -26,7 +26,15 @@ class FakeAudio {
   autoplay = false;
   style = { display: "" };
   parentNode: { removeChild: (child: FakeAudio) => void } | null = null;
+  paused = false;
   private currentSrcObject: unknown = null;
+  readonly listeners = new Map<string, () => void>();
+  addEventListener = vi.fn((type: string, listener: () => void) => {
+    this.listeners.set(type, listener);
+  });
+  removeEventListener = vi.fn((type: string) => {
+    this.listeners.delete(type);
+  });
   load = vi.fn();
   pause = vi.fn();
   play = vi.fn().mockResolvedValue(undefined);
@@ -411,5 +419,25 @@ describe("MediaDeviceOutput stalled context", () => {
       "statechange",
       onStateChange
     );
+  });
+
+  it("keeps retrying while the element is paused, even with the context running", async () => {
+    const env = installOutputEnvironment();
+    const output = await MediaDeviceOutput.create(OUTPUT);
+    const audio = env.audios[0]!;
+
+    audio.paused = true;
+    audio.listeners.get("pause")?.();
+    expect(env.documentListeners.size).toBe(3);
+
+    env.documentListeners.get("touchend")?.(new Event("touchend"));
+    expect(audio.play).toHaveBeenCalled();
+
+    audio.paused = false;
+    audio.listeners.get("playing")?.();
+    expect(env.documentListeners.size).toBe(0);
+
+    await output.close();
+    expect(audio.listeners.size).toBe(0);
   });
 });

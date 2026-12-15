@@ -208,16 +208,19 @@ export class MediaDeviceOutput
       analyser,
       context.sampleRate
     );
-    // iOS suspends or interrupts the context, e.g. when the audio session changes
-    this.context.addEventListener("statechange", this.handleStateChange);
-    this.handleStateChange();
+    // iOS suspends the context or pauses the element, e.g. when the audio session changes
+    this.context.addEventListener("statechange", this.checkPlayback);
+    this.audioElement.addEventListener("pause", this.checkPlayback);
+    this.audioElement.addEventListener("playing", this.checkPlayback);
+    this.checkPlayback();
   }
 
   private resumeOnGesture = false;
 
-  private readonly handleStateChange = () => {
+  private readonly checkPlayback = () => {
     const stalled =
-      this.context.state !== "running" && this.context.state !== "closed";
+      this.context.state !== "closed" &&
+      (this.context.state !== "running" || this.audioElement.paused);
     if (stalled) {
       this.resume();
     }
@@ -370,7 +373,9 @@ export class MediaDeviceOutput
       this.interruptTimeout = null;
     }
 
-    this.context.removeEventListener("statechange", this.handleStateChange);
+    this.context.removeEventListener("statechange", this.checkPlayback);
+    this.audioElement.removeEventListener("pause", this.checkPlayback);
+    this.audioElement.removeEventListener("playing", this.checkPlayback);
     this.setResumeOnGesture(false);
 
     // The message listener closes over this output. Remove it and close the
