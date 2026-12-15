@@ -1,5 +1,14 @@
 # @elevenlabs/convai-widget-core
 
+## 0.33.2
+
+### Patch Changes
+
+- c431667: Add `splitAudioTags` to `@elevenlabs/client`, which splits agent text into plain text and audio tag parts. The widget now styles audio tags with it, so the client owns the one audio tag pattern used for both stripping and styling.
+- Updated dependencies [c431667]
+- Updated dependencies [f94c8f0]
+  - @elevenlabs/client@1.43.0
+
 ## 0.33.1
 
 ### Patch Changes
