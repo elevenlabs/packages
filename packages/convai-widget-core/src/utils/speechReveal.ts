@@ -114,6 +114,8 @@ export class SpeechReveal {
   }
 
   onInterruption(eventId: number) {
+    // The client drops the interrupted audio
+    this.playbackEndsAt = 0;
     for (const [turnEventId, turn] of this.turns) {
       if (
         turnEventId < eventId &&

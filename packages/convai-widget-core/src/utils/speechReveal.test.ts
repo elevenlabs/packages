@@ -163,6 +163,17 @@ describe("SpeechReveal", () => {
     expect(shown()).toEqual(["Hello there."]);
   });
 
+  it("does not wait for interrupted audio to show a message whose audio never plays", () => {
+    reveal.onAlignmentReceived();
+    reveal.onAlignmentPlayback(EVENT_ID - 1, alignmentFor("x".repeat(1000)));
+    reveal.onInterruption(EVENT_ID);
+    addMessage("Hello there.");
+
+    vi.advanceTimersByTime(PENDING_TIMEOUT_MS);
+
+    expect(shown()).toEqual(["Hello there."]);
+  });
+
   it("reveals a second message of the same turn after the first is said", () => {
     reveal.onAlignmentReceived();
     addMessage("Let me check.");
