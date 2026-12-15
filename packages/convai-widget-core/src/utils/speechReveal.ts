@@ -37,7 +37,6 @@ function isVoiceAgentMessage(
 /** Reveals voice agent messages in step with their audio as it plays. */
 export class SpeechReveal {
   private alignmentAvailable = false;
-  private mode: Mode = "listening";
   private playbackEndsAt = 0;
   private readonly turns = new Map<number, Turn>();
   private tickTimer: ReturnType<typeof setTimeout> | null = null;
@@ -109,7 +108,6 @@ export class SpeechReveal {
   }
 
   onModeChange(mode: Mode) {
-    this.mode = mode;
     if (this.settleTimer) clearTimeout(this.settleTimer);
     this.settleTimer =
       mode === "listening" ? setTimeout(() => this.settle(), SETTLE_MS) : null;
@@ -141,7 +139,6 @@ export class SpeechReveal {
     this.clearTimers();
     this.turns.clear();
     this.alignmentAvailable = false;
-    this.mode = "listening";
     this.playbackEndsAt = 0;
   }
 
@@ -178,11 +175,8 @@ export class SpeechReveal {
     turn.pendingTimer = setTimeout(() => {
       turn.pendingTimer = undefined;
       if (turn.state !== "pending") return;
-      // Earlier audio may still be playing, unless playback has stalled
-      if (
-        this.mode === "speaking" &&
-        Date.now() < this.playbackEndsAt + SETTLE_MS
-      ) {
+      // Earlier audio may still be playing
+      if (Date.now() < this.playbackEndsAt + SETTLE_MS) {
         this.armPendingTimer(eventId, turn);
         return;
       }
