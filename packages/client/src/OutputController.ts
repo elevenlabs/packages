@@ -62,4 +62,13 @@ export interface OutputController {
    * number of frequency bands returned.
    */
   getByteFrequencyData(buffer: Uint8Array<ArrayBuffer>): void;
+
+  /**
+   * Returns a MediaStream carrying the agent's voice, for recording, custom
+   * processing or playback through your own player. The stream does not
+   * follow {@link setVolume}, so muting the built-in playback with
+   * `setVolume(0)` keeps it audible. Returns `undefined` where MediaStream is
+   * not available. Optional so that custom output controllers keep compiling.
+   */
+  getMediaStream?(): MediaStream | undefined;
 }

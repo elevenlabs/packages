@@ -362,3 +362,107 @@ describe("MediaDeviceOutput.interrupt", () => {
     expect(env.gain.gain.value).toBe(1);
   });
 });
+
+describe("MediaDeviceOutput.getMediaStream", () => {
+  afterEach(() => {
+    vi.mocked(loadAudioConcatProcessor).mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  function createTapGain() {
+    return {
+      connect: vi.fn(),
+      disconnect: vi.fn(),
+      gain: {
+        value: 1,
+        cancelScheduledValues: vi.fn(),
+        setValueAtTime: vi.fn(),
+        exponentialRampToValueAtTime: vi.fn(),
+      },
+    };
+  }
+
+  async function createWithTap() {
+    const env = installOutputEnvironment();
+    const output = await MediaDeviceOutput.create(OUTPUT);
+    const tapGain = createTapGain();
+    const tapTrack = { stop: vi.fn() };
+    const tapDestination = { stream: new FakeMediaStream([tapTrack]) };
+    env.audioContext.createGain.mockReturnValueOnce(tapGain);
+    env.audioContext.createMediaStreamDestination.mockReturnValueOnce(
+      tapDestination
+    );
+    return { env, output, tapGain, tapTrack, tapDestination };
+  }
+
+  it("taps the worklet before the volume gain, once", async () => {
+    const { env, output, tapGain, tapDestination } = await createWithTap();
+
+    const stream = output.getMediaStream();
+
+    expect(stream).toBe(tapDestination.stream);
+    expect(env.worklet.connect).toHaveBeenLastCalledWith(tapGain);
+    expect(tapGain.connect).toHaveBeenCalledExactlyOnceWith(tapDestination);
+    expect(output.getMediaStream()).toBe(stream);
+    expect(env.audioContext.createMediaStreamDestination).toHaveBeenCalledTimes(
+      2
+    );
+  });
+
+  it("ignores the volume but follows the interrupt fade", async () => {
+    const { env, output, tapGain } = await createWithTap();
+    output.getMediaStream();
+
+    output.setVolume(0);
+    expect(tapGain.gain.value).toBe(1);
+
+    env.audioContext.currentTime = 2;
+    output.interrupt();
+    expect(tapGain.gain.setValueAtTime).toHaveBeenCalledExactlyOnceWith(1, 2);
+    expect(
+      tapGain.gain.exponentialRampToValueAtTime
+    ).toHaveBeenCalledExactlyOnceWith(0.0001, 2.15);
+
+    tapGain.gain.value = 0.0001;
+    output.playAudio(new ArrayBuffer(2));
+    expect(tapGain.gain.cancelScheduledValues).toHaveBeenLastCalledWith(2);
+    expect(tapGain.gain.value).toBe(1);
+  });
+
+  it("starts quiet when requested during an interrupt fade", async () => {
+    const { output, tapGain } = await createWithTap();
+    output.interrupt();
+
+    output.getMediaStream();
+
+    expect(tapGain.gain.value).toBe(0.0001);
+  });
+
+  it("starts audible when new audio cut the interrupt fade short", async () => {
+    const { output, tapGain } = await createWithTap();
+    output.interrupt();
+    output.playAudio(new ArrayBuffer(2));
+
+    output.getMediaStream();
+
+    expect(tapGain.gain.value).toBe(1);
+  });
+
+  it("ends the stream on close", async () => {
+    const { output, tapGain, tapTrack } = await createWithTap();
+    output.getMediaStream();
+
+    await output.close();
+
+    expect(tapTrack.stop).toHaveBeenCalledOnce();
+    expect(tapGain.disconnect).toHaveBeenCalledOnce();
+  });
+
+  it("returns undefined once the context is closed", async () => {
+    const { env, output } = await createWithTap();
+    await output.close();
+    env.audioContext.state = "closed";
+
+    expect(output.getMediaStream()).toBeUndefined();
+  });
+});

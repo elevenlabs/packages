@@ -38,6 +38,13 @@ export type ConversationControlsValue = {
   getOutputByteFrequencyData: () => Uint8Array;
   getInputVolume: () => number;
   getOutputVolume: () => number;
+  /**
+   * Returns a MediaStream carrying the agent's voice, for recording, custom
+   * processing or your own player. It ignores `setVolume`, so
+   * `setVolume({ volume: 0 })` mutes the built-in playback only. Returns
+   * `undefined` before the session starts and for text-only conversations.
+   */
+  getOutputMediaStream: () => MediaStream | undefined;
   getId: () => string;
 };
 
@@ -162,6 +169,10 @@ export function ConversationControlsProvider({
     return conversationRef.current?.getOutputVolume() ?? 0;
   }, [conversationRef]);
 
+  const getOutputMediaStream = useCallback(() => {
+    return conversationRef.current?.getOutputMediaStream();
+  }, [conversationRef]);
+
   const getId = useCallback(() => {
     return getConversation().getId();
   }, [getConversation]);
@@ -183,6 +194,7 @@ export function ConversationControlsProvider({
       getOutputByteFrequencyData,
       getInputVolume,
       getOutputVolume,
+      getOutputMediaStream,
       getId,
     }),
     [
@@ -201,6 +213,7 @@ export function ConversationControlsProvider({
       getOutputByteFrequencyData,
       getInputVolume,
       getOutputVolume,
+      getOutputMediaStream,
       getId,
     ]
   );
