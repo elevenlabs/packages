@@ -255,7 +255,6 @@ function SheetTextarea({
     sendUserActivity,
   } = useConversation();
   const { pendingInputFocus } = useSheetContent();
-  const { variant } = useWidgetSize();
   const inputRef = useRef<HTMLTextAreaElement>(null);
 
   // The message entry point opens the sheet and requests focus here; consume
@@ -298,22 +297,6 @@ function SheetTextarea({
     isFocused.value = false;
   }, [isFocused]);
 
-  // In fullscreen a tap focuses without iOS panning the page to the input
-  const handleTouchEnd = useCallback(
-    (e: TargetedEvent<HTMLTextAreaElement, TouchEvent>) => {
-      if (
-        variant.peek() !== "fullscreen" ||
-        isFocused.peek() ||
-        !e.cancelable
-      ) {
-        return;
-      }
-      e.preventDefault();
-      e.currentTarget.focus({ preventScroll: true });
-    },
-    [isFocused, variant]
-  );
-
   return (
     <textarea
       ref={inputRef}
@@ -325,7 +308,6 @@ function SheetTextarea({
       onKeyDown={handleKeyDown}
       onFocus={handleFocus}
       onBlur={handleBlur}
-      onTouchEnd={handleTouchEnd}
       placeholder={
         textOnly.value
           ? isDisconnected.value &&

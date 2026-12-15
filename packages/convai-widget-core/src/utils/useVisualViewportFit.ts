@@ -31,8 +31,30 @@ export function useVisualViewportFit(active: ReadonlySignal<boolean>) {
       target.style.setProperty("--el-viewport-top", `${viewport.offsetTop}px`);
       target.style.setProperty("--el-viewport-height", `${viewport.height}px`);
     };
+
+    // Focus set in code opens no keyboard on iOS, so only a tap counts as already typing
+    let tappedField: HTMLTextAreaElement | null = null;
+    const focusWithoutPan = (event: TouchEvent) => {
+      const field = event.target;
+      if (
+        !(field instanceof HTMLTextAreaElement) ||
+        field === tappedField ||
+        !event.cancelable
+      ) {
+        return;
+      }
+      // Lets iOS open the keyboard without panning the page to the field first
+      event.preventDefault();
+      field.blur();
+      field.focus({ preventScroll: true });
+      tappedField = field;
+    };
+
     let frame = 0;
-    const updateOnceFocusSettles = () => {
+    const handleFocusOut = (event: FocusEvent) => {
+      if (event.target === tappedField) {
+        tappedField = null;
+      }
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(update);
     };
@@ -41,13 +63,15 @@ export function useVisualViewportFit(active: ReadonlySignal<boolean>) {
     viewport.addEventListener("resize", update);
     viewport.addEventListener("scroll", update);
     target.addEventListener("focusin", update);
-    target.addEventListener("focusout", updateOnceFocusSettles);
+    target.addEventListener("focusout", handleFocusOut);
+    target.addEventListener("touchend", focusWithoutPan, { passive: false });
     return () => {
       cancelAnimationFrame(frame);
       viewport.removeEventListener("resize", update);
       viewport.removeEventListener("scroll", update);
       target.removeEventListener("focusin", update);
-      target.removeEventListener("focusout", updateOnceFocusSettles);
+      target.removeEventListener("focusout", handleFocusOut);
+      target.removeEventListener("touchend", focusWithoutPan);
       clear();
     };
   });
