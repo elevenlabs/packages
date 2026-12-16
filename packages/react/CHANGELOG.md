@@ -1,5 +1,13 @@
 # @elevenlabs/react
 
+## 1.26.6
+
+### Patch Changes
+
+- 775387b: Add the `sg-residency` server location for the Singapore data residency environment. `serverLocation` in `@elevenlabs/react` and the widget's `server-location` attribute now accept it. Before this change the value fell back to `us`.
+- Updated dependencies [775387b]
+  - @elevenlabs/client@1.44.0
+
 ## 1.26.5
 
 ### Patch Changes

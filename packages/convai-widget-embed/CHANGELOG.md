@@ -1,5 +1,7 @@
 # @elevenlabs/convai-widget-embed
 
+## 0.34.0
+
 ## 0.33.2
 
 ## 0.33.1
