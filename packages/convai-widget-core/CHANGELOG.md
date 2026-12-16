@@ -1,5 +1,17 @@
 # @elevenlabs/convai-widget-core
 
+## 0.34.0
+
+### Minor Changes
+
+- 775387b: Add the `sg-residency` server location for the Singapore data residency environment. `serverLocation` in `@elevenlabs/react` and the widget's `server-location` attribute now accept it. Before this change the value fell back to `us`.
+
+### Patch Changes
+
+- 56523fb: The fullscreen mobile widget now holds still while typing on iOS: the page behind it stops scrolling, stays hidden around the keyboard, the input opens without the page jumping, the transcript stays on the latest message as the keyboard opens, and the "AI powered by" footer moves with the widget instead of overlapping the input.
+- Updated dependencies [775387b]
+  - @elevenlabs/client@1.44.0
+
 ## 0.33.2
 
 ### Patch Changes
