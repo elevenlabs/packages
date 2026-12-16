@@ -28,6 +28,10 @@ servers:
     url: wss://api.in.residency.elevenlabs.io
     protocol: ws
     description: India residency WebSocket server for data locality
+  sg-residency:
+    url: wss://api.sg.residency.elevenlabs.io
+    protocol: ws
+    description: Singapore residency WebSocket server for data locality
   development:
     url: ws://localhost:8080
     protocol: ws
