@@ -31,6 +31,7 @@ import { usePersistentSessionLifecycle } from "../utils/usePersistentSessionLife
 import { useExpandForCarousels } from "../utils/useExpandForCarousels";
 import { PoweredBy } from "./PoweredBy";
 import { useVisualViewportFit } from "../utils/useVisualViewportFit";
+import { useBodyScrollLock } from "../utils/useBodyScrollLock";
 
 interface SheetProps {
   open: Signalish<boolean>;
@@ -74,6 +75,9 @@ export function Sheet({ open, onClose }: SheetProps) {
   const { confirmationShown } = useEndConfirmation();
   const isFullscreen = useComputed(() => variant.value === "fullscreen");
   const fitToViewport = useVisualViewportFit(isFullscreen);
+  useBodyScrollLock(
+    useComputed(() => isFullscreen.value && openSignal.value)
+  );
 
   const localFirstMessage = useComputed(() => {
     const raw = firstMessage.value;
@@ -259,7 +263,7 @@ export function Sheet({ open, onClose }: SheetProps) {
             <EndConfirmationDialog overlay />
           </InOutTransition>
         )}
-        {isPanel && (
+        {(isPanel || isFullscreen.value) && (
           <div className="absolute inset-x-0 bottom-1 flex justify-center z-2">
             <PoweredBy inline />
           </div>

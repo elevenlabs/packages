@@ -140,10 +140,9 @@ export const Wrapper = memo(function Wrapper() {
         )
       : className.value
   );
-  // Powered by should always at bottom of the viewport in fullscreen mode
-  const poweredByClassName = useComputed(() => (
-    variant.value === "fullscreen" && sheetVisible.value ? cn(className.value, PLACEMENT_CLASSES["bottom"]) : className.value
-  ));
+  const fullscreenOpen = useComputed(
+    () => variant.value === "fullscreen" && sheetVisible.value
+  );
 
   useSignalEffect(() => {
     if (error.value) {
@@ -277,9 +276,13 @@ export const Wrapper = memo(function Wrapper() {
   const showEndConfirmation = useComputed(
     () => isEndConfirmation.value && !hidden.value
   );
-  // A page or open panel places it inside itself
+  // A page, open panel or fullscreen sheet places it inside itself
   const showPoweredBy = useComputed(
-    () => !collapsed.value && !isPage.value && !panelOpen.value
+    () =>
+      !collapsed.value &&
+      !isPage.value &&
+      !panelOpen.value &&
+      !fullscreenOpen.value
   );
 
   // Only show dismiss button if dismissible is enabled AND call is not active
@@ -337,7 +340,7 @@ export const Wrapper = memo(function Wrapper() {
         </Root>
       </InOutTransition>
       <InOutTransition initial={false} active={showPoweredBy}>
-        <Root className={poweredByClassName} style={HIDDEN_STYLE}>
+        <Root className={className} style={HIDDEN_STYLE}>
           <PoweredBy />
         </Root>
       </InOutTransition>
