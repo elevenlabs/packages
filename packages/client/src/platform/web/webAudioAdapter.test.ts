@@ -128,6 +128,34 @@ describe("WebAudioAdapter.setupOutputAnalysis", () => {
     });
     expect(result.analyser).toBe(analyser);
   });
+
+  it("ignores typed resampler messages from the worklet instead of throwing", async () => {
+    const { worklet } = installAudioEnvironment();
+    const onAudioData = vi.fn();
+
+    await new WebAudioAdapter().setupOutputAnalysis(
+      track,
+      OUTPUT_FORMAT,
+      onAudioData
+    );
+
+    const onmessage = worklet.port.onmessage as unknown as (
+      event: MessageEvent
+    ) => void;
+    expect(() =>
+      onmessage({ data: { type: "resampler_ready" } } as MessageEvent)
+    ).not.toThrow();
+    expect(() =>
+      onmessage({
+        data: { type: "resampler_error", message: "failed" },
+      } as MessageEvent)
+    ).not.toThrow();
+    expect(onAudioData).not.toHaveBeenCalled();
+
+    const audioData = new Uint8Array([1, 2, 3]);
+    onmessage({ data: [audioData, 0.5] } as MessageEvent);
+    expect(onAudioData).toHaveBeenCalledWith(audioData.buffer, 0.5);
+  });
 });
 
 describe("WebAudioAdapter.attachRemoteTrack", () => {
