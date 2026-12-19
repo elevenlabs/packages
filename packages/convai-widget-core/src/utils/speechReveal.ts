@@ -37,7 +37,7 @@ function isVoiceAgentMessage(
 /** Reveals voice agent messages in step with their audio as it plays. */
 export class SpeechReveal {
   private alignmentAvailable = false;
-  private mode: Mode = "listening";
+  private playbackEndsAt = 0;
   private readonly turns = new Map<number, Turn>();
   private tickTimer: ReturnType<typeof setTimeout> | null = null;
   private settleTimer: ReturnType<typeof setTimeout> | null = null;
@@ -50,6 +50,13 @@ export class SpeechReveal {
 
   onAlignmentPlayback(eventId: number, alignment: AudioAlignmentEvent) {
     this.alignmentAvailable = true;
+    const last = alignment.chars.length - 1;
+    this.playbackEndsAt = Math.max(
+      this.playbackEndsAt,
+      Date.now() +
+        (alignment.char_start_times_ms[last] ?? 0) +
+        (alignment.char_durations_ms[last] ?? 0)
+    );
     let turn = this.turns.get(eventId);
     if (!turn) {
       // Already shown in full
@@ -101,13 +108,14 @@ export class SpeechReveal {
   }
 
   onModeChange(mode: Mode) {
-    this.mode = mode;
     if (this.settleTimer) clearTimeout(this.settleTimer);
     this.settleTimer =
       mode === "listening" ? setTimeout(() => this.settle(), SETTLE_MS) : null;
   }
 
   onInterruption(eventId: number) {
+    // The client drops the interrupted audio
+    this.playbackEndsAt = 0;
     for (const [turnEventId, turn] of this.turns) {
       if (
         turnEventId < eventId &&
@@ -133,7 +141,7 @@ export class SpeechReveal {
     this.clearTimers();
     this.turns.clear();
     this.alignmentAvailable = false;
-    this.mode = "listening";
+    this.playbackEndsAt = 0;
   }
 
   private messageIndices(eventId: number) {
@@ -170,7 +178,7 @@ export class SpeechReveal {
       turn.pendingTimer = undefined;
       if (turn.state !== "pending") return;
       // Earlier audio may still be playing
-      if (this.mode === "speaking") {
+      if (Date.now() < this.playbackEndsAt + SETTLE_MS) {
         this.armPendingTimer(eventId, turn);
         return;
       }
