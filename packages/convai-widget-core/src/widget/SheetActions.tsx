@@ -19,6 +19,7 @@ import {
 } from "../contexts/conversation";
 import { useTextContents } from "../contexts/text-contents";
 import {
+  useDictationEnabled,
   useFileInputEnabled,
   useFileInputMaxFiles,
   useIsConversationTextOnly,
@@ -34,6 +35,8 @@ import { useWidgetSize } from "../contexts/widget-size";
 import { UploadFileButton } from "./UploadFileButton";
 import { PendingFilePreview } from "./PendingFilePreview";
 import { ACCEPTED_FILE_EXTENSIONS, useFileUpload } from "./useFileUpload";
+import { DictationButton } from "./DictationButton";
+import { useDictation, type Dictation } from "./useDictation";
 
 export function SheetActions({
   showTranscript,
@@ -58,13 +61,18 @@ export function SheetActions({
     isWaitingForAgent,
   } = useConversation();
 
-  const fileError = useSignal<string | null>(null);
+  const inputError = useSignal<string | null>(null);
+  const showDictationError = useCallback(() => {
+    inputError.value = text.dictation_unavailable.peek();
+  }, [inputError, text]);
+  const dictation = useDictation(userMessage, showDictationError);
+  const cancelDictation = dictation.cancel;
   // Auto-dismiss the validation toast 4s after it's set; a new message resets
   // the timer because useSignalEffect re-runs (and cleans up) on change.
   useSignalEffect(() => {
-    if (!fileError.value) return;
+    if (!inputError.value) return;
     const id = setTimeout(() => {
-      fileError.value = null;
+      inputError.value = null;
     }, 4000);
     return () => clearTimeout(id);
   });
@@ -101,16 +109,16 @@ export function SheetActions({
       const error = addFile(file);
       if (!error) return;
       if (error === "unsupported_type") {
-        fileError.value = `${text.file_type_unsupported.peek()} ${ACCEPTED_FILE_EXTENSIONS.join(", ")}.`;
+        inputError.value = `${text.file_type_unsupported.peek()} ${ACCEPTED_FILE_EXTENSIONS.join(", ")}.`;
         return;
       }
       const messageByCode = {
         too_large: text.file_too_large,
         limit_reached: text.file_limit_reached,
       };
-      fileError.value = messageByCode[error].peek();
+      inputError.value = messageByCode[error].peek();
     },
-    [addFile, text, fileError]
+    [addFile, text, inputError]
   );
 
   const canSend = useComputed(() => {
@@ -131,6 +139,7 @@ export function SheetActions({
       // racing with an upload starting could otherwise fall through to the
       // text-only path and silently drop the in-flight file.
       if (!canSend.peek()) return;
+      cancelDictation();
 
       const message = userMessage.value.trim();
       const pending = pendingFile.value;
@@ -171,6 +180,7 @@ export function SheetActions({
       pendingFile,
       markFileAsSent,
       canSend,
+      cancelDictation,
     ]
   );
 
@@ -178,9 +188,9 @@ export function SheetActions({
     <div className="sticky bottom-0 pointer-events-none z-10 max-h-[50%] flex flex-col">
       <div className="absolute top-0 left-0 right-0 h-4 -translate-y-full bg-gradient-to-t from-base group-data-muted/sheet:from-base-hover to-transparent pointer-events-none backdrop-blur-[1px] [mask-image:linear-gradient(to_top,black,transparent)] shadow-scroll-fade-top" />
       <div className="relative w-full px-3 pb-3 flex flex-col items-center pointer-events-auto min-h-0">
-        {fileError.value && (
+        {inputError.value && (
           <div className="w-full px-1 pb-1.5 text-xs text-base-error text-center">
-            {fileError.value}
+            {inputError.value}
           </div>
         )}
         {textInputEnabled.value && (
@@ -202,6 +212,7 @@ export function SheetActions({
               userMessage={userMessage}
               isFocused={isFocused}
               canSend={canSend}
+              dictating={dictation.isActive.value}
               onSendMessage={handleSendMessage}
             />
             <div className="absolute bottom-0 left-0 right-0 flex items-center justify-end px-3 pb-3 pt-2 pointer-events-none">
@@ -213,6 +224,7 @@ export function SheetActions({
                   showUploadButton={showUploadButton}
                   uploadEnabled={uploadEnabled}
                   onFileSelect={handleFileSelect}
+                  dictation={dictation}
                 />
               </div>
             </div>
@@ -227,6 +239,7 @@ export function SheetActions({
               showUploadButton={showUploadButton}
               uploadEnabled={uploadEnabled}
               onFileSelect={handleFileSelect}
+              dictation={dictation}
             />
           </div>
         )}
@@ -239,11 +252,13 @@ function SheetTextarea({
   userMessage,
   isFocused,
   canSend,
+  dictating,
   onSendMessage,
 }: {
   userMessage: Signal<string>;
   isFocused: Signal<boolean>;
   canSend: ReadonlySignal<boolean>;
+  dictating: boolean;
   onSendMessage: (e: TargetedEvent<HTMLElement>) => Promise<void>;
 }) {
   const text = useTextContents();
@@ -303,6 +318,7 @@ function SheetTextarea({
       dir="auto"
       aria-label={text.input_label}
       value={userMessage.value}
+      readOnly={dictating}
       onInput={sendUserActivity}
       onChange={handleChange}
       onKeyDown={handleKeyDown}
@@ -329,6 +345,7 @@ function SheetButtons({
   showUploadButton,
   uploadEnabled,
   onFileSelect,
+  dictation,
 }: {
   canSend: ReadonlySignal<boolean>;
   onSendMessage: (e: TargetedEvent<HTMLElement>) => Promise<void>;
@@ -336,8 +353,10 @@ function SheetButtons({
   showUploadButton: ReadonlySignal<boolean>;
   uploadEnabled: ReadonlySignal<boolean>;
   onFileSelect: (file: File) => void;
+  dictation: Dictation;
 }) {
   const text = useTextContents();
+  const dictationEnabled = useDictationEnabled();
   const textOnly = useIsConversationTextOnly();
   const textInputEnabled = useTextInputEnabled();
   const { isDisconnected } = useConversation();
@@ -352,6 +371,16 @@ function SheetButtons({
       return textOnly.value && !isDisconnected.value;
     }
     return !isDisconnected.value || (!textOnly.value && showTranscript);
+  });
+  // A voice call already owns the microphone
+  const showDictationButton = useComputed(
+    () =>
+      dictationEnabled.value &&
+      (isDisconnected.value || textOnly.value || isTextMode.value)
+  );
+  const cancelDictation = dictation.cancel;
+  useSignalEffect(() => {
+    if (!showDictationButton.value) cancelDictation();
   });
   const showMuteButton = useComputed(() => {
     return (
@@ -371,6 +400,9 @@ function SheetButtons({
           onFileSelect={onFileSelect}
           className="pointer-events-auto bg-base text-base-primary hover:bg-base-hover active:bg-base-active"
         />
+      </SizeTransition>
+      <SizeTransition visible={showDictationButton.value} className="pr-1.5">
+        <DictationButton dictation={dictation} />
       </SizeTransition>
       <SizeTransition visible={showMuteButton.value}>
         <TriggerMuteButton
