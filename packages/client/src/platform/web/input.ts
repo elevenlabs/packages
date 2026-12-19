@@ -7,6 +7,8 @@ import { disconnectAudioNode } from "./disconnectAudioNode.js";
 import { waitForResampler } from "./waitForResampler.js";
 import {
   DEFAULT_INPUT_CHUNK_DURATION_MS,
+  resolveAudioProcessing,
+  type AudioProcessingConfig,
   type InputController,
   type InputDeviceConfig,
   type InputConfig,
@@ -18,14 +20,24 @@ import {
   type VolumeProvider,
 } from "./volumeProvider.js";
 
-const defaultConstraints = {
-  echoCancellation: true,
-  noiseSuppression: true,
-  // Automatic gain control helps maintain a steady volume level with microphones: https://developer.mozilla.org/en-US/docs/Web/API/MediaTrackSettings/autoGainControl
-  autoGainControl: true,
-  // Mono audio for better echo cancellation
-  channelCount: { ideal: 1 },
-};
+function processingConstraints(
+  processing: Required<AudioProcessingConfig>
+): MediaTrackConstraints {
+  return {
+    // echoCancellation, noiseSuppression and autoGainControl, as configured
+    ...processing,
+    // Mono audio for better echo cancellation
+    channelCount: { ideal: 1 },
+  };
+}
+
+/** Voice isolation is noise suppression too, so it follows that setting. */
+function withVoiceIsolation(
+  constraints: MediaTrackConstraints,
+  processing: Required<AudioProcessingConfig>
+) {
+  return { voiceIsolation: processing.noiseSuppression, ...constraints };
+}
 
 export type MediaDeviceInputConfig = FormatConfig &
   InputConfig &
@@ -41,14 +53,22 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
     libsampleratePath,
     onError,
     inputChunkDurationMs = DEFAULT_INPUT_CHUNK_DURATION_MS,
+    echoCancellation,
+    noiseSuppression,
+    autoGainControl,
   }: MediaDeviceInputConfig): Promise<MediaDeviceInput> {
     let context: AudioContext | null = null;
     let inputStream: MediaStream | null = null;
+    const processing = resolveAudioProcessing({
+      echoCancellation,
+      noiseSuppression,
+      autoGainControl,
+    });
 
     try {
       const options: MediaTrackConstraints = {
         sampleRate: { ideal: sampleRate },
-        ...defaultConstraints,
+        ...processingConstraints(processing),
       };
 
       if (isIosDevice() && preferHeadphonesForIosDevices) {
@@ -88,9 +108,8 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
         workletPaths?.rawAudioProcessor
       );
 
-      const constraints = { voiceIsolation: true, ...options };
       inputStream = await navigator.mediaDevices.getUserMedia({
-        audio: constraints,
+        audio: withVoiceIsolation(options, processing),
       });
 
       const source = context.createMediaStreamSource(inputStream);
@@ -120,6 +139,7 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
         inputStream,
         source,
         permissions,
+        processing,
         onError
       );
     } catch (error) {
@@ -151,6 +171,7 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
     private inputStream: MediaStream,
     private mediaStreamSource: MediaStreamAudioSourceNode,
     private permissions: PermissionStatus,
+    private readonly processing: Required<AudioProcessingConfig>,
     private onError: (
       message: string,
       context?: unknown
@@ -242,9 +263,7 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
       // during initial MediaDeviceInput.create()
 
       // Create new constraints with the specified device or use default
-      const options: MediaTrackConstraints = {
-        ...defaultConstraints,
-      };
+      const options = processingConstraints(this.processing);
 
       if (inputDeviceId) {
         options.deviceId =
@@ -252,7 +271,7 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
       }
       // If inputDeviceId is undefined, don't set deviceId constraint - browser uses default
 
-      const constraints = { voiceIsolation: true, ...options };
+      const constraints = withVoiceIsolation(options, this.processing);
 
       // Get new media stream with the specified device before forgetting the old one
       // this prevents unintended interruption of the audio stream in case the new stream isn't obtained

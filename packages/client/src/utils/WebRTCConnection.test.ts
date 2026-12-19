@@ -213,7 +213,7 @@ describe("WebRTCConnection", () => {
         webRtc: { singlePeerConnection: false },
       });
 
-      expect(Room).toHaveBeenLastCalledWith({ singlePeerConnection: false });
+      expect(lastRoomOptions()?.singlePeerConnection).toBe(false);
 
       connection.close();
     });
@@ -227,7 +227,7 @@ describe("WebRTCConnection", () => {
         webRtc: { singlePeerConnection: true },
       });
 
-      expect(Room).toHaveBeenLastCalledWith({ singlePeerConnection: true });
+      expect(lastRoomOptions()?.singlePeerConnection).toBe(true);
 
       connection.close();
     });
@@ -261,6 +261,94 @@ describe("WebRTCConnection", () => {
       });
 
       expect(lastRoomOptions()?.singlePeerConnection).toBeUndefined();
+
+      connection.close();
+    });
+  });
+
+  describe("audio processing", () => {
+    type CaptureDefaults = {
+      echoCancellation?: boolean;
+      noiseSuppression?: boolean;
+      autoGainControl?: boolean;
+      voiceIsolation?: boolean;
+    };
+
+    function lastCaptureDefaults(): CaptureDefaults | undefined {
+      return (Room as unknown as ReturnType<typeof vi.fn>).mock.calls.at(
+        -1
+      )?.[0]?.audioCaptureDefaults;
+    }
+
+    function mockConnectingRoom() {
+      const mockRoom = new Room() as any;
+      (mockRoom.on as ReturnType<typeof vi.fn>).mockImplementation(
+        (event: string, callback: () => void) => {
+          if (event === "connected") {
+            queueMicrotask(callback);
+          }
+        }
+      );
+      (mockRoom.once as ReturnType<typeof vi.fn>).mockImplementation(
+        (event: string, callback: () => void) => {
+          if (event === "signalConnected") {
+            queueMicrotask(callback);
+          }
+        }
+      );
+      return mockRoom;
+    }
+
+    it("keeps all processing on by default", async () => {
+      mockConnectingRoom();
+
+      const connection = await WebRTCConnection.create({
+        conversationToken: "test-token",
+        connectionType: "webrtc",
+      });
+
+      // The same as LiveKit's own defaults, so nothing changes.
+      expect(lastCaptureDefaults()).toEqual({
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+        voiceIsolation: true,
+      });
+
+      connection.close();
+    });
+
+    // Unmuting and the default device go through LiveKit's capture defaults;
+    // a chosen device goes through createLocalAudioTrack. Both must follow
+    // the options.
+    it("applies the options to LiveKit's defaults and to tracks for a chosen device", async () => {
+      mockConnectingRoom();
+      (createLocalAudioTrack as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+        { mediaStreamTrack: { id: "track", kind: "audio" } }
+      );
+
+      const connection = await WebRTCConnection.create({
+        conversationToken: "test-token",
+        connectionType: "webrtc",
+        inputDeviceId: "headset",
+        echoCancellation: false,
+        noiseSuppression: false,
+      });
+
+      expect(lastCaptureDefaults()).toEqual({
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: true,
+        voiceIsolation: false,
+      });
+      expect(createLocalAudioTrack).toHaveBeenCalledWith({
+        deviceId: { exact: "headset" },
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: true,
+        voiceIsolation: false,
+        channelCount: { ideal: 1 },
+      });
 
       connection.close();
     });
