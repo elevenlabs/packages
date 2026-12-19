@@ -35,6 +35,28 @@ class TestVoiceConversation extends VoiceConversation {
     );
     return (event: IncomingSocketEvent) => receive(event);
   }
+
+  public static withTeardown(cleanUp: () => Promise<void>) {
+    const connection = {
+      conversationId: "test-conversation-id",
+      onMessage: () => {},
+      onOutgoingMessage: () => {},
+      onDisconnect: () => {},
+      onModeChange: () => {},
+      close: vi.fn(),
+    } as unknown as BaseConnection;
+    const input = { close: vi.fn(async () => {}) };
+    const output = { close: vi.fn(async () => {}) };
+    const conversation = new TestVoiceConversation(
+      VoiceConversation.getFullOptions({ agentId: "test-agent-id" }),
+      connection,
+      input as unknown as InputController,
+      output as unknown as OutputController,
+      null,
+      cleanUp
+    );
+    return { conversation, connection, input, output };
+  }
 }
 
 const speaker = (voiceId: string, eventId: number) => ({
@@ -70,5 +92,33 @@ describe("VoiceConversation agent speaker", () => {
     receive(speaker("narrator", 1));
 
     expect(onAgentSpeakerChange).not.toHaveBeenCalled();
+  });
+});
+
+describe("VoiceConversation end session", () => {
+  it("still closes the connection, input and output when platform cleanup rejects", async () => {
+    const failure = new Error("Session deactivation failed");
+    const { conversation, connection, input, output } =
+      TestVoiceConversation.withTeardown(() => Promise.reject(failure));
+
+    await expect(conversation.endSession()).rejects.toBe(failure);
+
+    expect(connection.close).toHaveBeenCalledOnce();
+    expect(input.close).toHaveBeenCalledOnce();
+    expect(output.close).toHaveBeenCalledOnce();
+    expect(conversation.isOpen()).toBe(false);
+  });
+
+  it("closes the output even when closing the input rejects", async () => {
+    const { conversation, input, output } = TestVoiceConversation.withTeardown(
+      async () => {}
+    );
+    input.close.mockRejectedValueOnce(new Error("input close failed"));
+
+    await expect(conversation.endSession()).rejects.toThrow(
+      "input close failed"
+    );
+
+    expect(output.close).toHaveBeenCalledOnce();
   });
 });
