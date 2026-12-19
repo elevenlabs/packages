@@ -1807,6 +1807,44 @@ describe("Scribe", () => {
       server.close();
     });
 
+    it.each(["app", "server"])(
+      "ignores a microphone setup rejection after the %s closes the connection",
+      async side => {
+        let rejectSetup!: (error: Error) => void;
+        const pending = new Promise<never>((_, reject) => {
+          rejectSetup = reject;
+        });
+        const setup = vi.fn(() => pending);
+        setScribeMicrophoneSetup(setup);
+
+        const server = new Server(SCRIBE_WS_URL);
+        onTestFinished(() => server.close());
+        const connected = new Promise<Client>(resolve => {
+          server.on("connection", socket => resolve(socket));
+        });
+        const connection = Scribe.connect({
+          token: TEST_TOKEN,
+          modelId: TEST_MODEL_ID,
+          microphone: {},
+        });
+        const onError = vi.fn();
+        connection.on(RealtimeEvents.ERROR, onError);
+        const closed = new Promise<void>(resolve => {
+          connection.on(RealtimeEvents.CLOSE, () => resolve());
+        });
+
+        const client = await connected;
+        expect(setup).toHaveBeenCalledTimes(1);
+        if (side === "app") connection.close();
+        else client.close();
+        await closed;
+
+        rejectSetup(new Error("Permission denied"));
+        await pending.catch(() => {});
+        expect(onError).not.toHaveBeenCalled();
+      }
+    );
+
     it("releases the microphone when the server closes the socket", async () => {
       const mockTrack = { enabled: true } as MediaStreamTrack;
       const cleanup = vi.fn();
