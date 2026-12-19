@@ -13,6 +13,7 @@ import { attachInputToConnection } from "../../utils/attachInputToConnection.js"
 import { attachConnectionToOutput } from "../../utils/attachConnectionToOutput.js";
 import { createConnection } from "../../utils/ConnectionFactory.js";
 import { applyDelay, resolveDelay } from "../../utils/applyDelay.js";
+import { settleInOrder } from "../../utils/settleInOrder.js";
 import { isAndroidDevice, isIosDevice } from "./compatibility.js";
 import {
   discardStashedAudioContext,
@@ -81,10 +82,7 @@ async function setupWebSocketIO(
     input,
     output,
     playbackEventTarget: output,
-    detach: async () => {
-      detachInput();
-      detachOutput();
-    },
+    detach: () => settleInOrder([detachInput, detachOutput]),
   };
 }
 
@@ -173,19 +171,24 @@ export async function webSessionSetup(
     const originalDetach = result.detach;
     return {
       ...result,
-      detach: async () => {
-        await originalDetach();
-        if (visibilityChangeHandler) {
-          document.removeEventListener(
-            "visibilitychange",
-            visibilityChangeHandler
-          );
-        }
-        try {
-          await wakeLock?.release();
-          wakeLock = null;
-        } catch (_e) {}
-      },
+      detach: () =>
+        settleInOrder([
+          originalDetach,
+          () => {
+            if (visibilityChangeHandler) {
+              document.removeEventListener(
+                "visibilitychange",
+                visibilityChangeHandler
+              );
+            }
+          },
+          async () => {
+            try {
+              await wakeLock?.release();
+              wakeLock = null;
+            } catch (_e) {}
+          },
+        ]),
     };
   } catch (error) {
     // Clean up on setup failure

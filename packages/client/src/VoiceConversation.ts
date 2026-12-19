@@ -20,6 +20,7 @@ import type { InputController } from "./InputController.js";
 import type { OutputController } from "./OutputController.js";
 import { ensureSetupStrategy } from "./platform/VoiceSessionSetup.js";
 import type { VoiceSessionSetupResult } from "./platform/VoiceSessionSetup.js";
+import { settleInOrder } from "./utils/settleInOrder.js";
 
 export class VoiceConversation extends BaseConversation {
   readonly type = "voice";
@@ -128,23 +129,12 @@ export class VoiceConversation extends BaseConversation {
   protected override async handleEndSession() {
     this.playbackEventTarget?.removeListener(this.handlePlaybackEvent);
     this.playbackEventTarget = null;
-    const teardown = [
+    await settleInOrder([
       () => this.cleanUp(),
       () => super.handleEndSession(),
       () => this.input.close(),
       () => this.output.close(),
-    ];
-    const errors: unknown[] = [];
-    for (const step of teardown) {
-      try {
-        await step();
-      } catch (error) {
-        errors.push(error);
-      }
-    }
-    if (errors.length > 0) {
-      throw errors[0];
-    }
+    ]);
   }
 
   protected override handleInterruption(event: InterruptionEvent) {
