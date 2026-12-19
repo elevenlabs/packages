@@ -24,7 +24,6 @@ export default defineConfig(
       "@typescript-eslint/no-explicit-any": "off",
       "@typescript-eslint/ban-ts-comment": "off",
       "no-empty": "off",
-      "preserve-caught-error": "off",
     },
   }
 );
