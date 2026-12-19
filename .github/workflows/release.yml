@@ -29,6 +29,10 @@ jobs:
 
       - name: Checkout Repo
         uses: actions/checkout@v6
+        with:
+          # Push the changesets release branch with the app token so CI runs on
+          # the commits pushed to it (see #1285).
+          token: ${{ steps.app-token.outputs.token }}
 
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
