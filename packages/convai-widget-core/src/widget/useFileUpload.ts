@@ -46,7 +46,8 @@ export type PendingFile =
   | {
       status: "error";
       file: File;
-      error: string;
+      /** The server's explanation, when it rejected the file with one. */
+      error?: string;
       previewUrl: string | null;
     };
 
@@ -174,6 +175,7 @@ export function useFileUpload({
       const uploadConversationId = conversationId;
       const baseUrl = serverUrl.peek();
 
+      let rejection: string | undefined;
       fetch(filesEndpoint(baseUrl, uploadConversationId), {
         method: "POST",
         body: formData,
@@ -182,9 +184,11 @@ export function useFileUpload({
         .then(async (res): Promise<UploadResponse> => {
           if (!res.ok) {
             const body = await res.json().catch(() => null);
-            throw new Error(
-              body?.detail?.message ?? body?.detail ?? "Upload failed"
-            );
+            const detail = body?.detail?.message ?? body?.detail;
+            if (typeof detail === "string") {
+              rejection = detail;
+            }
+            throw new Error(rejection ?? "Upload failed");
           }
           return res.json();
         })
@@ -212,7 +216,7 @@ export function useFileUpload({
               status: "error",
               file: currentPendingFile.file,
               previewUrl: currentPendingFile.previewUrl,
-              error: err?.message ?? "Upload failed",
+              error: rejection,
             };
           }
         })

@@ -77,6 +77,8 @@ export class Orb {
       canvas.width = Math.min(512, size.inlineSize);
       canvas.height = Math.min(512, size.blockSize);
       this.updateViewport();
+      // Resizing clears the canvas, and this runs after the frame's draw
+      this.draw();
     });
 
     const parent = canvas.parentElement;
@@ -220,16 +222,21 @@ export class Orb {
     return (this.gl.canvas as HTMLCanvasElement).toDataURL("image/png");
   };
 
-  public render = () => {
+  public draw() {
+    if (!this.gl) return;
+
+    const time = (performance.now() - this.startTime) / 1000;
+    this.gl.uniform1f(this.gl.getUniformLocation(this.program, "uTime"), time);
+    this.gl.drawArrays(this.gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  private render = () => {
     if (!this.gl) {
       this.rafId = null;
       return;
     }
 
-    const time = (performance.now() - this.startTime) / 1000;
-    this.gl.uniform1f(this.gl.getUniformLocation(this.program, "uTime"), time);
-    this.gl.drawArrays(this.gl.TRIANGLE_STRIP, 0, 4);
-
+    this.draw();
     this.rafId = requestAnimationFrame(this.render);
   };
 }
