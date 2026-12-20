@@ -31,6 +31,34 @@ describe("Transcript scroll", () => {
       .toBeLessThanOrEqual(16);
   });
 
+  it("stays at the latest message when the keyboard shortens it", async () => {
+    setupWebComponent({ "agent-id": "product_carousel", variant: "compact" });
+
+    await page
+      .getByRole("textbox", { name: "Text message input" })
+      .fill("show me shoes");
+    await userEvent.keyboard("{Enter}");
+    await expect
+      .element(page.getByText("Here are some shoes"))
+      .toBeInTheDocument();
+    releaseProducts();
+    await expect.element(page.getByText("Albany")).toBeInTheDocument();
+    const container = page
+      .getByText("Albany")
+      .element()
+      .closest<HTMLElement>(".overflow-y-auto")!;
+    await expect
+      .poll(() => distanceFromBottom(container))
+      .toBeLessThanOrEqual(16);
+
+    container.style.flex = "none";
+    container.style.height = "150px";
+
+    await expect
+      .poll(() => distanceFromBottom(container))
+      .toBeLessThanOrEqual(16);
+  });
+
   it("offers a jump to products that arrive after scrolling up", async () => {
     setupWebComponent({ "agent-id": "product_carousel", variant: "compact" });
     const textInput = page.getByRole("textbox", {
