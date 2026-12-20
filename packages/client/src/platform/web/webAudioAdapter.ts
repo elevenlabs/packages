@@ -138,6 +138,9 @@ export class WebAudioAdapter implements WebRTCAudioAdapter {
     analyser.connect(worklet);
 
     await resamplerReady;
+    if (this.audioCaptureContext !== audioContext) {
+      throw new Error("Audio capture closed during setup");
+    }
 
     return { volumeProvider, analyser };
   }

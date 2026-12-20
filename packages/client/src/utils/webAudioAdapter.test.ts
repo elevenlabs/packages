@@ -148,4 +148,28 @@ describe("WebAudioAdapter output capture", () => {
       "Audio capture closed during setup"
     );
   });
+
+  it("fails when cleaned up just before the resampler becomes ready", async () => {
+    const NativeWorkletNode = AudioWorkletNode;
+    vi.stubGlobal(
+      "AudioWorkletNode",
+      class extends NativeWorkletNode {
+        constructor(context: BaseAudioContext, name: string) {
+          super(context, name);
+          this.port.addEventListener("message", ({ data }) => {
+            if (data.type === "resampler_ready") adapter?.cleanup();
+          });
+        }
+      }
+    );
+    const capture = captureAtDeviceRate(
+      44100,
+      constantResampler({ fail: false, delayMs: 0 })
+    );
+    adapter = capture.adapter;
+
+    await expect(capture.setup).rejects.toThrow(
+      "Audio capture closed during setup"
+    );
+  });
 });
