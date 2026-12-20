@@ -59,6 +59,12 @@ export type BaseSessionConfig = {
      * livekit-client's own default, currently true.
      */
     singlePeerConnection?: boolean;
+    /**
+     * Whether to wait for the agent to join the room before sending the
+     * conversation initiation data.
+     * @default true
+     */
+    waitForAgent?: boolean;
   };
   overrides?: {
     agent?: {
@@ -81,6 +87,7 @@ export type BaseSessionConfig = {
       stability?: number;
       similarityBoost?: number;
       cloneStrength?: number;
+      gainDb?: number;
       pronunciationDictionaryLocators?: PronunciationDictionaryLocator[];
       supportedVoices?: SupportedVoice[];
     };
@@ -129,14 +136,17 @@ export type BaseSessionConfig = {
   userId?: string;
   environment?: string;
   /**
-   * Text-only, websocket-only. `true` starts a resumable conversation and
-   * `{ token }` resumes one with the `persistent_session_token` received in
+   * Websocket-only. `true` starts a resumable conversation and `{ token }`
+   * resumes one with the `persistent_session_token` received in
    * `onConversationMetadata`.
+   *
+   * `resumeOnly` is for voice calls, from their first connection: nothing runs
+   * between connections, so each one continues from the stored transcript.
    *
    * @experimental This API is experimental and may change without following
    * semver guarantees.
    */
-  persistentSession?: true | { token: string };
+  persistentSession?: true | { token?: string; resumeOnly?: boolean };
 };
 
 export type ConnectionType = "websocket" | "webrtc";

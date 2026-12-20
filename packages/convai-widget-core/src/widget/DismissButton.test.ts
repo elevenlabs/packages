@@ -1,5 +1,5 @@
 import { page } from "vitest/browser";
-import { describe, it, beforeAll, expect, afterAll } from "vitest";
+import { describe, it, beforeAll, expect, afterAll, afterEach } from "vitest";
 import { Worker } from "../mocks/browser";
 import { setupWebComponent } from "../mocks/web-component";
 import { Variants } from "../types/config";
@@ -112,6 +112,90 @@ describe("Dismiss Button", () => {
         .not.toBeInTheDocument();
 
       // Orb should be visible
+      await expect
+        .element(page.getByRole("button", { name: "Open chat" }))
+        .toBeVisible();
+    });
+
+    it("should use custom text contents", async () => {
+      setupWebComponent({
+        "agent-id": "basic",
+        dismissible: "true",
+        "text-contents": JSON.stringify({
+          dismiss: "Réduire",
+          open_chat: "Ouvrir le chat",
+        }),
+      });
+
+      await page.getByRole("button", { name: "Réduire" }).click();
+      await expect
+        .element(page.getByRole("button", { name: "Ouvrir le chat" }))
+        .toBeVisible();
+    });
+  });
+
+  describe("when starting collapsed", () => {
+    afterEach(() => page.viewport(414, 896));
+
+    it("shows only the logo on mobile until it's tapped", async () => {
+      setupWebComponent({ "agent-id": "basic", "start-collapsed": "mobile" });
+
+      await page.getByRole("button", { name: "Open chat" }).click();
+      await expect
+        .element(page.getByRole("button", { name: "Start a call" }))
+        .toBeVisible();
+    });
+
+    it.each([
+      ["mobile", "Start a call"],
+      ["always", "Open chat"],
+    ])("%s shows %s on a wider screen", async (startCollapsed, button) => {
+      await page.viewport(1280, 800);
+      setupWebComponent({
+        "agent-id": "basic",
+        "start-collapsed": startCollapsed,
+      });
+
+      await expect
+        .element(page.getByRole("button", { name: button }))
+        .toBeVisible();
+    });
+
+    it("opens on an expand event", async () => {
+      const widget = setupWebComponent({
+        "agent-id": "basic",
+        "start-collapsed": "always",
+        "text-input": "true",
+      });
+      const input = page.getByRole("textbox", { name: "Text message input" });
+
+      // The listener attaches after the first paint, so keep sending until it lands
+      await expect
+        .poll(() => {
+          widget.dispatchEvent(
+            new CustomEvent("elevenlabs-agent:expand", {
+              detail: { action: "expand" },
+            })
+          );
+          return input.query() !== null;
+        })
+        .toBe(true);
+    });
+
+    it("opens a chat-only agent's chat from the logo and closes back to it", async () => {
+      setupWebComponent({
+        "agent-id": "basic",
+        "start-collapsed": "always",
+        "override-text-only": "true",
+      });
+
+      await page.getByRole("button", { name: "Open chat" }).click();
+      await page.getByRole("button", { name: "Accept" }).click();
+      await expect
+        .element(page.getByRole("textbox", { name: "Text message input" }))
+        .toBeVisible();
+
+      await page.getByRole("button", { name: "Collapse" }).first().click();
       await expect
         .element(page.getByRole("button", { name: "Open chat" }))
         .toBeVisible();
