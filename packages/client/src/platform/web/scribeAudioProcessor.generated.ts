@@ -3,7 +3,7 @@ import { createWorkletModuleLoader } from "./createWorkletModuleLoader.js";
 
 export const loadScribeAudioProcessor = createWorkletModuleLoader(
   "scribeAudioProcessor",
-  "bd293b92cef79b80",
+  "6d19a7f42fd987de",
   // language=JavaScript
   `/*
  * Scribe Audio Processor for converting microphone audio to PCM16 format
@@ -15,8 +15,13 @@ export const loadScribeAudioProcessor = createWorkletModuleLoader(
 class ScribeAudioProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.buffer = [];
     this.bufferSize = 4096; // Buffer size for optimal chunk transmission
+
+    // process() runs on the audio rendering thread about 375 times a second,
+    // so the samples are collected in one reused buffer. Garbage made here is
+    // collected on that same thread, and the audio stops while it is.
+    this.buffer = new Float32Array(this.bufferSize * 2);
+    this.bufferLength = 0;
 
     // Resampling state
     this.inputSampleRate = null;
@@ -36,58 +41,63 @@ class ScribeAudioProcessor extends AudioWorkletProcessor {
     };
   }
 
-  // Linear interpolation resampling
-  resample(inputData) {
+  // Grows the buffer only if a block would not fit, which the initial size
+  // already covers for every block the microphone path produces.
+  reserve(sampleCount) {
+    const needed = this.bufferLength + sampleCount;
+    if (needed <= this.buffer.length) {
+      return;
+    }
+    const grown = new Float32Array(Math.max(needed, this.buffer.length * 2));
+    grown.set(this.buffer.subarray(0, this.bufferLength));
+    this.buffer = grown;
+  }
+
+  // Appends a block to the buffer, resampling it with linear interpolation
+  // when the context is not at the output rate
+  append(inputData) {
     if (this.resampleRatio === 1 || !this.inputSampleRate) {
-      return inputData;
+      this.reserve(inputData.length);
+      this.buffer.set(inputData, this.bufferLength);
+      this.bufferLength += inputData.length;
+      return;
     }
 
-    const outputSamples = [];
+    // A block yields at most inputData.length / resampleRatio samples
+    this.reserve(Math.ceil(inputData.length / this.resampleRatio) + 1);
 
     for (let i = 0; i < inputData.length; i++) {
       const currentSample = inputData[i];
 
       // Generate output samples using linear interpolation
       while (this.resampleAccumulator < 1) {
-        const interpolated =
+        this.buffer[this.bufferLength++] =
           this.lastSample +
           (currentSample - this.lastSample) * this.resampleAccumulator;
-        outputSamples.push(interpolated);
         this.resampleAccumulator += this.resampleRatio;
       }
 
       this.resampleAccumulator -= 1;
       this.lastSample = currentSample;
     }
-
-    return new Float32Array(outputSamples);
   }
 
   process(inputs) {
     const input = inputs[0];
     if (input.length > 0) {
-      let channelData = input[0]; // Get first channel (mono)
-
-      // Resample if needed (for Firefox and other browsers that don't
-      // support AudioContext sample rate constraints)
-      if (this.resampleRatio !== 1) {
-        channelData = this.resample(channelData);
-      }
-
-      // Add incoming audio to buffer
-      for (let i = 0; i < channelData.length; i++) {
-        this.buffer.push(channelData[i]);
-      }
+      // Add incoming audio to buffer, first channel only (mono)
+      this.append(input[0]);
 
       // When buffer reaches threshold, convert and send
-      if (this.buffer.length >= this.bufferSize) {
-        const float32Array = new Float32Array(this.buffer);
-        const int16Array = new Int16Array(float32Array.length);
+      if (this.bufferLength >= this.bufferSize) {
+        // The only allocation left: the chunk is transferred to the main
+        // thread, so it has to be a buffer of its own.
+        const int16Array = new Int16Array(this.bufferLength);
 
         // Convert Float32 [-1, 1] to Int16 [-32768, 32767]
-        for (let i = 0; i < float32Array.length; i++) {
+        for (let i = 0; i < this.bufferLength; i++) {
           // Clamp the value to prevent overflow
-          const sample = Math.max(-1, Math.min(1, float32Array[i]));
+          const sample = Math.max(-1, Math.min(1, this.buffer[i]));
           // Scale to PCM16 range
           int16Array[i] = sample < 0 ? sample * 32768 : sample * 32767;
         }
@@ -101,7 +111,7 @@ class ScribeAudioProcessor extends AudioWorkletProcessor {
         );
 
         // Clear buffer
-        this.buffer = [];
+        this.bufferLength = 0;
       }
     }
 
@@ -109,7 +119,7 @@ class ScribeAudioProcessor extends AudioWorkletProcessor {
   }
 }
 
-registerProcessor("scribeAudioProcessor@bd293b92cef79b80", ScribeAudioProcessor);
+registerProcessor("scribeAudioProcessor@6d19a7f42fd987de", ScribeAudioProcessor);
 
 `
 );
