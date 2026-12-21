@@ -1,5 +1,15 @@
 # @elevenlabs/react-native
 
+## 1.4.7
+
+### Patch Changes
+
+- Updated dependencies [39211dc]
+- Updated dependencies [3a9635f]
+- Updated dependencies [c12ab27]
+  - @elevenlabs/client@1.44.1
+  - @elevenlabs/react@1.26.7
+
 ## 1.4.6
 
 ### Patch Changes
