@@ -57,10 +57,10 @@ async function addWorkletModule({
     const moduleURL = `data:application/javascript;base64,${base64}`;
     await worklet.addModule(moduleURL);
     URLCache.set(key, moduleURL);
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
   } catch (error) {
     throw new Error(
-      `Failed to load the ${name} worklet module. Make sure the browser supports AudioWorklets. If you are using a strict CSP, you may need to self-host the worklet files.`
+      `Failed to load the ${name} worklet module. Make sure the browser supports AudioWorklets. If you are using a strict CSP, you may need to self-host the worklet files.`,
+      { cause: error }
     );
   }
 }
