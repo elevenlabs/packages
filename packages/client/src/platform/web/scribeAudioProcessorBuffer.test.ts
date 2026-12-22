@@ -64,6 +64,7 @@ async function createConfiguredProcessor(contextSampleRate: number) {
   return { processor, chunks };
 }
 
+// A sweep that goes past full scale, so the clamp is covered too.
 function microphoneSamples(length: number) {
   return Float32Array.from(
     { length },
@@ -78,6 +79,9 @@ function toPcm16(samples: number[]) {
   });
 }
 
+// The chunks the processor should produce: resample each block with
+// libsamplerate, and send everything collected so far once 4096 samples
+// are in.
 async function expectedChunks(
   samples: Float32Array,
   contextSampleRate: number,

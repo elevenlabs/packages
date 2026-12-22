@@ -2,7 +2,10 @@ class ScribeAudioProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
     this.bufferSize = 4096;
-    // Reused because garbage made on the audio thread pauses audio in Firefox
+
+    // process() runs on the audio rendering thread about 375 times a second,
+    // so the samples are collected in one reused buffer. Garbage made here is
+    // collected on that same thread, and the audio stops while it is.
     this.buffer = new Float32Array(this.bufferSize * 2);
     this.bufferLength = 0;
     this.resampled = { frames: 0 };
@@ -46,6 +49,8 @@ class ScribeAudioProcessor extends AudioWorkletProcessor {
     );
   }
 
+  // Grows the buffer only if a block would not fit, which the initial size
+  // already covers for every block the microphone path produces.
   reserve(sampleCount) {
     const needed = this.bufferLength + sampleCount;
     if (needed <= this.buffer.length) {
@@ -56,6 +61,8 @@ class ScribeAudioProcessor extends AudioWorkletProcessor {
     this.buffer = grown;
   }
 
+  // Appends a block to the buffer, resampling it with libsamplerate
+  // when the context is not at the output rate
   append(inputData) {
     if (!this.resampler) {
       this.reserve(inputData.length);
@@ -64,6 +71,7 @@ class ScribeAudioProcessor extends AudioWorkletProcessor {
       return;
     }
 
+    // A block yields at most inputData.length * resampler.ratio samples
     this.reserve(Math.ceil(inputData.length * this.resampler.ratio));
     this.resampler.full(
       inputData,
@@ -79,9 +87,12 @@ class ScribeAudioProcessor extends AudioWorkletProcessor {
       return true;
     }
 
+    // Add incoming audio to buffer, first channel only (mono)
     this.append(input[0]);
 
     if (this.bufferLength >= this.bufferSize) {
+      // The chunk is transferred to the main
+      // thread, so it has to be a buffer of its own.
       const int16Array = new Int16Array(this.bufferLength);
       for (let i = 0; i < this.bufferLength; i++) {
         const sample = Math.max(-1, Math.min(1, this.buffer[i]));
@@ -97,6 +108,6 @@ class ScribeAudioProcessor extends AudioWorkletProcessor {
   }
 }
 
-registerProcessor("scribeAudioProcessor@7b91660e5cd9e80d",
+registerProcessor("scribeAudioProcessor@cf6fcca2f0e856aa",
   ScribeAudioProcessor
 );
