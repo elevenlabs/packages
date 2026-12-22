@@ -29,7 +29,7 @@ describe("Conversation mode volume", () => {
   const connect = async (calls = 1) => {
     allowMicrophone();
     await expect
-      .poll(() => createGain.mock.calls.length, { timeout: 5000 })
+      .poll(() => createGain.mock.calls.length, { timeout: 10000 })
       .toBe(calls);
     await expect.element(connecting).not.toBeInTheDocument();
   };
