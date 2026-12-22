@@ -99,7 +99,15 @@ describe("scribeAudioProcessor", () => {
     let create: ReturnType<typeof vi.fn>;
 
     const fakeResampler = {
-      full: () => new Float32Array(RESAMPLED_PER_QUANTUM).fill(RESAMPLED),
+      ratio: TARGET_SAMPLE_RATE / CONTEXT_SAMPLE_RATE,
+      full: (
+        _input: Float32Array,
+        output: Float32Array,
+        written: { frames: number }
+      ) => {
+        written.frames = RESAMPLED_PER_QUANTUM;
+        return output.fill(RESAMPLED, 0, RESAMPLED_PER_QUANTUM);
+      },
     };
 
     beforeEach(() => {

@@ -1,5 +1,13 @@
 # @elevenlabs/client
 
+## 1.44.1
+
+### Patch Changes
+
+- 39211dc: Always close the connection, input and output when a voice session ends, even if platform cleanup fails first. On React Native this keeps the LiveKit room from staying connected when iOS fails to deactivate the audio session. The first teardown error is still rethrown.
+- 3a9635f: Stop the Scribe microphone worklet from allocating on every audio block. It now collects samples in one reused buffer, so the audio rendering thread no longer builds up garbage that the browser has to collect in one long pause. In Firefox that pause stopped audio processing for about a second every few minutes when several Scribe microphones were open on one page. The PCM16 chunks sent to Scribe are unchanged.
+- c12ab27: On the web, ending a voice session now always removes the visibility listener and releases the wake lock, even if detaching the input or output fails first. When several teardown steps fail, the error is an `AggregateError` with every failure, where the runtime supports it.
+
 ## 1.44.0
 
 ### Minor Changes
