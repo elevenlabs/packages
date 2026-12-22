@@ -176,7 +176,7 @@ export class WebSocketConnection
           { once: true }
         );
 
-        socket!.addEventListener("error", event => {
+        socket!.addEventListener("error", () => {
           // In case the error event is followed by a close event, we want the
           // latter to be the one that rejects the promise as it contains more
           // useful information.

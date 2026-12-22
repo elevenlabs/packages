@@ -217,7 +217,7 @@ export class WebRTCConnection extends BaseConnection {
           } else {
             await micTrackPublication.track.unmute();
           }
-        } catch (_error) {
+        } catch {
           // If track muting fails, fall back to participant-level control
           await this.room.localParticipant.setMicrophoneEnabled(!isMuted);
         }

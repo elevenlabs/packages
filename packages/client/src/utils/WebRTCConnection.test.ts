@@ -1,8 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // Track mock calls using a global object that can be accessed after mocking
-const mockCalls = {
-  setMicrophoneEnabled: [] as boolean[],
+type MockCalls = {
+  setMicrophoneEnabled: boolean[];
 };
 
 vi.mock("livekit-client", async importOriginal => {
@@ -14,8 +14,7 @@ vi.mock("livekit-client", async importOriginal => {
         setMicrophoneEnabled: [],
       };
       (
-        (globalThis as Record<string, unknown>)
-          .__mockCalls__ as typeof mockCalls
+        (globalThis as Record<string, unknown>).__mockCalls__ as MockCalls
       ).setMicrophoneEnabled.push(enabled);
       return Promise.resolve();
     }),
@@ -630,8 +629,7 @@ describe("WebRTCConnection", () => {
       }
 
       const calls = (
-        (globalThis as Record<string, unknown>)
-          .__mockCalls__ as typeof mockCalls
+        (globalThis as Record<string, unknown>).__mockCalls__ as MockCalls
       ).setMicrophoneEnabled;
 
       if (shouldEnableMic) {
@@ -684,7 +682,7 @@ describe("WebRTCConnection", () => {
     );
     // And the default-mic path must not have run.
     const micCalls = (
-      (globalThis as Record<string, unknown>).__mockCalls__ as typeof mockCalls
+      (globalThis as Record<string, unknown>).__mockCalls__ as MockCalls
     ).setMicrophoneEnabled;
     expect(micCalls).not.toContain(true);
 
@@ -715,7 +713,7 @@ describe("WebRTCConnection", () => {
 
     expect(createLocalAudioTrack).not.toHaveBeenCalled();
     const micCalls = (
-      (globalThis as Record<string, unknown>).__mockCalls__ as typeof mockCalls
+      (globalThis as Record<string, unknown>).__mockCalls__ as MockCalls
     ).setMicrophoneEnabled;
     expect(micCalls).toContain(true);
 
@@ -823,7 +821,7 @@ describe("WebRTCConnection", () => {
     ).mockRejectedValueOnce(new Error("publish failed"));
     // Ignore the default mic enabled at connect time.
     (
-      (globalThis as Record<string, unknown>).__mockCalls__ as typeof mockCalls
+      (globalThis as Record<string, unknown>).__mockCalls__ as MockCalls
     ).setMicrophoneEnabled.length = 0;
 
     await expect(
@@ -834,7 +832,7 @@ describe("WebRTCConnection", () => {
     // session falls back to the default device instead of going silent.
     expect(newMockTrack.stop).toHaveBeenCalled();
     const micCalls = (
-      (globalThis as Record<string, unknown>).__mockCalls__ as typeof mockCalls
+      (globalThis as Record<string, unknown>).__mockCalls__ as MockCalls
     ).setMicrophoneEnabled;
     expect(micCalls).toContain(true);
 
@@ -1122,7 +1120,7 @@ describe("WebRTCConnection", () => {
       mockRoom.localParticipant.publishTrack as ReturnType<typeof vi.fn>
     ).mockRejectedValueOnce(new Error("publish failed"));
     (
-      (globalThis as Record<string, unknown>).__mockCalls__ as typeof mockCalls
+      (globalThis as Record<string, unknown>).__mockCalls__ as MockCalls
     ).setMicrophoneEnabled.length = 0;
 
     await expect(
@@ -1131,7 +1129,7 @@ describe("WebRTCConnection", () => {
 
     // Recovery must honour the mute state instead of going live.
     const micCalls = (
-      (globalThis as Record<string, unknown>).__mockCalls__ as typeof mockCalls
+      (globalThis as Record<string, unknown>).__mockCalls__ as MockCalls
     ).setMicrophoneEnabled;
     expect(micCalls).toEqual([false]);
     expect(connection.input.isMuted()).toBe(true);

@@ -19,8 +19,11 @@ export default defineConfig(
     },
     rules: {
       "import-x/no-cycle": "error",
+      "@typescript-eslint/no-unused-vars": [
+        "error",
+        { argsIgnorePattern: "^_" },
+      ],
       // Pre-existing issues — enable incrementally
-      "@typescript-eslint/no-unused-vars": "off",
       "@typescript-eslint/no-explicit-any": "off",
       "@typescript-eslint/ban-ts-comment": "off",
       "no-empty": "off",
