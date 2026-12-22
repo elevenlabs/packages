@@ -33,6 +33,14 @@ servers:
     url: wss://api.sg.residency.elevenlabs.io
     protocol: ws
     description: Singapore residency WebSocket server for data locality
+  ca-residency:
+    url: wss://api.ca.residency.elevenlabs.io
+    protocol: ws
+    description: Canada residency WebSocket server for data locality
+  au-residency:
+    url: wss://api.au.residency.elevenlabs.io
+    protocol: ws
+    description: Australia residency WebSocket server for data locality
   webrtc:
     url: wss://livekit.rtc.elevenlabs.io
     protocol: ws

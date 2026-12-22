@@ -331,13 +331,19 @@ export function PlaygroundSettingsPanel({
             state.setLocation(parseLocation(e.currentTarget.value))
           }
         >
-          {["us", "global", "eu-residency", "in-residency", "sg-residency"].map(
-            location => (
-              <option key={location} value={location}>
-                {location}
-              </option>
-            )
-          )}
+          {[
+            "us",
+            "global",
+            "eu-residency",
+            "in-residency",
+            "sg-residency",
+            "ca-residency",
+            "au-residency",
+          ].map(location => (
+            <option key={location} value={location}>
+              {location}
+            </option>
+          ))}
         </select>
       </label>
       {(state.textOnly || state.textInput || state.transcript) && (
