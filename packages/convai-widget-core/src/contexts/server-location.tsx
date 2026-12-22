@@ -29,6 +29,8 @@ export function ServerLocationProvider({
       'eu-residency': import.meta.env.VITE_SERVER_URL_EU_RESIDENCY,
       'in-residency': import.meta.env.VITE_SERVER_URL_IN_RESIDENCY,
       'sg-residency': import.meta.env.VITE_SERVER_URL_SG_RESIDENCY,
+      'ca-residency': import.meta.env.VITE_SERVER_URL_CA_RESIDENCY,
+      'au-residency': import.meta.env.VITE_SERVER_URL_AU_RESIDENCY,
       'global': import.meta.env.VITE_SERVER_URL,
     };
     
@@ -37,6 +39,8 @@ export function ServerLocationProvider({
       'eu-residency': import.meta.env.VITE_WEBSOCKET_URL_EU_RESIDENCY,
       'in-residency': import.meta.env.VITE_WEBSOCKET_URL_IN_RESIDENCY,
       'sg-residency': import.meta.env.VITE_WEBSOCKET_URL_SG_RESIDENCY,
+      'ca-residency': import.meta.env.VITE_WEBSOCKET_URL_CA_RESIDENCY,
+      'au-residency': import.meta.env.VITE_WEBSOCKET_URL_AU_RESIDENCY,
       'global': import.meta.env.VITE_WEBSOCKET_URL,
     };
     

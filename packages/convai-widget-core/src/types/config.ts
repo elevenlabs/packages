@@ -297,6 +297,8 @@ export function parseLocation(location: string = "us"): Location {
     case "eu-residency":
     case "in-residency":
     case "sg-residency":
+    case "ca-residency":
+    case "au-residency":
     case "us":
     case "global":
       return location;
@@ -312,4 +314,6 @@ export type Location =
   | "global"
   | "eu-residency"
   | "in-residency"
-  | "sg-residency";
+  | "sg-residency"
+  | "ca-residency"
+  | "au-residency";
