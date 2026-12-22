@@ -1,5 +1,16 @@
 # @elevenlabs/convai-widget-core
 
+## 0.35.0
+
+### Minor Changes
+
+- 9a30763: Add the `ca-residency` and `au-residency` server locations for the Canada and Australia data residency environments. `serverLocation` in `@elevenlabs/react` and the widget's `server-location` attribute now accept them. Before this change the values fell back to `us`.
+
+### Patch Changes
+
+- Updated dependencies [9a30763]
+  - @elevenlabs/client@1.45.0
+
 ## 0.34.1
 
 ### Patch Changes
