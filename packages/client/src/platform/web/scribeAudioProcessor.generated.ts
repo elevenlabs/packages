@@ -3,42 +3,57 @@ import { createWorkletModuleLoader } from "./createWorkletModuleLoader.js";
 
 export const loadScribeAudioProcessor = createWorkletModuleLoader(
   "scribeAudioProcessor",
-  "6d19a7f42fd987de",
+  "cf6fcca2f0e856aa",
   // language=JavaScript
-  `/*
- * Scribe Audio Processor for converting microphone audio to PCM16 format
- * Supports resampling for browsers like Firefox that don't support
- * AudioContext sample rate constraints.
- * USED BY @elevenlabs/client
- */
-
-class ScribeAudioProcessor extends AudioWorkletProcessor {
+  `class ScribeAudioProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
-    this.bufferSize = 4096; // Buffer size for optimal chunk transmission
+    this.bufferSize = 4096;
 
     // process() runs on the audio rendering thread about 375 times a second,
     // so the samples are collected in one reused buffer. Garbage made here is
     // collected on that same thread, and the audio stops while it is.
     this.buffer = new Float32Array(this.bufferSize * 2);
     this.bufferLength = 0;
-
-    // Resampling state
-    this.inputSampleRate = null;
-    this.outputSampleRate = null;
-    this.resampleRatio = 1;
-    this.lastSample = 0;
-    this.resampleAccumulator = 0;
+    this.resampled = { frames: 0 };
+    this.awaitingResampler = false;
 
     this.port.onmessage = ({ data }) => {
       if (data.type === "configure") {
-        this.inputSampleRate = data.inputSampleRate;
-        this.outputSampleRate = data.outputSampleRate;
-        if (this.inputSampleRate && this.outputSampleRate) {
-          this.resampleRatio = this.inputSampleRate / this.outputSampleRate;
-        }
+        this.configure(data.outputSampleRate);
       }
     };
+  }
+
+  configure(outputSampleRate) {
+    if (outputSampleRate === sampleRate) {
+      this.port.postMessage({ type: "resampler_ready" });
+      return;
+    }
+
+    this.awaitingResampler = true;
+    this.createResampler(outputSampleRate).then(
+      () => {
+        this.awaitingResampler = false;
+        this.port.postMessage({ type: "resampler_ready" });
+      },
+      error =>
+        this.port.postMessage({
+          type: "resampler_error",
+          message: error instanceof Error ? error.message : String(error),
+        })
+    );
+  }
+
+  async createResampler(outputSampleRate) {
+    if (!globalThis.LibSampleRate) {
+      throw new Error("libsamplerate is not loaded");
+    }
+    this.resampler = await globalThis.LibSampleRate.create(
+      1,
+      sampleRate,
+      outputSampleRate
+    );
   }
 
   // Grows the buffer only if a block would not fit, which the initial size
@@ -53,73 +68,55 @@ class ScribeAudioProcessor extends AudioWorkletProcessor {
     this.buffer = grown;
   }
 
-  // Appends a block to the buffer, resampling it with linear interpolation
+  // Appends a block to the buffer, resampling it with libsamplerate
   // when the context is not at the output rate
   append(inputData) {
-    if (this.resampleRatio === 1 || !this.inputSampleRate) {
+    if (!this.resampler) {
       this.reserve(inputData.length);
       this.buffer.set(inputData, this.bufferLength);
       this.bufferLength += inputData.length;
       return;
     }
 
-    // A block yields at most inputData.length / resampleRatio samples
-    this.reserve(Math.ceil(inputData.length / this.resampleRatio) + 1);
-
-    for (let i = 0; i < inputData.length; i++) {
-      const currentSample = inputData[i];
-
-      // Generate output samples using linear interpolation
-      while (this.resampleAccumulator < 1) {
-        this.buffer[this.bufferLength++] =
-          this.lastSample +
-          (currentSample - this.lastSample) * this.resampleAccumulator;
-        this.resampleAccumulator += this.resampleRatio;
-      }
-
-      this.resampleAccumulator -= 1;
-      this.lastSample = currentSample;
-    }
+    // A block yields at most inputData.length * resampler.ratio samples
+    this.reserve(Math.ceil(inputData.length * this.resampler.ratio));
+    this.resampler.full(
+      inputData,
+      this.buffer.subarray(this.bufferLength),
+      this.resampled
+    );
+    this.bufferLength += this.resampled.frames;
   }
 
   process(inputs) {
     const input = inputs[0];
-    if (input.length > 0) {
-      // Add incoming audio to buffer, first channel only (mono)
-      this.append(input[0]);
-
-      // When buffer reaches threshold, convert and send
-      if (this.bufferLength >= this.bufferSize) {
-        // The only allocation left: the chunk is transferred to the main
-        // thread, so it has to be a buffer of its own.
-        const int16Array = new Int16Array(this.bufferLength);
-
-        // Convert Float32 [-1, 1] to Int16 [-32768, 32767]
-        for (let i = 0; i < this.bufferLength; i++) {
-          // Clamp the value to prevent overflow
-          const sample = Math.max(-1, Math.min(1, this.buffer[i]));
-          // Scale to PCM16 range
-          int16Array[i] = sample < 0 ? sample * 32768 : sample * 32767;
-        }
-
-        // Send to main thread as transferable ArrayBuffer
-        this.port.postMessage(
-          {
-            audioData: int16Array.buffer
-          },
-          [int16Array.buffer]
-        );
-
-        // Clear buffer
-        this.bufferLength = 0;
-      }
+    if (input.length === 0 || this.awaitingResampler) {
+      return true;
     }
 
-    return true; // Continue processing
+    // Add incoming audio to buffer, first channel only (mono)
+    this.append(input[0]);
+
+    if (this.bufferLength >= this.bufferSize) {
+      // The chunk is transferred to the main
+      // thread, so it has to be a buffer of its own.
+      const int16Array = new Int16Array(this.bufferLength);
+      for (let i = 0; i < this.bufferLength; i++) {
+        const sample = Math.max(-1, Math.min(1, this.buffer[i]));
+        int16Array[i] = sample < 0 ? sample * 32768 : sample * 32767;
+      }
+      this.port.postMessage({ audioData: int16Array.buffer }, [
+        int16Array.buffer,
+      ]);
+      this.bufferLength = 0;
+    }
+
+    return true;
   }
 }
 
-registerProcessor("scribeAudioProcessor@6d19a7f42fd987de", ScribeAudioProcessor);
-
+registerProcessor("scribeAudioProcessor@cf6fcca2f0e856aa",
+  ScribeAudioProcessor
+);
 `
 );
