@@ -364,6 +364,18 @@ export function useFileInputEnabled() {
   );
 }
 
+export function useDictationEnabled() {
+  const config = useWidgetConfig();
+  const orchestrator = useOrchestrator();
+  // Dictation tokens come from the ElevenLabs cloud API, which orchestrator sessions must never call.
+  return useComputed(
+    () =>
+      !orchestrator.enabled.value &&
+      !!config.value.text_input_enabled &&
+      !!config.value.dictation_enabled
+  );
+}
+
 export function useFileInputMaxFiles() {
   const config = useWidgetConfig();
   return useComputed(
