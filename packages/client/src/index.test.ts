@@ -2189,6 +2189,79 @@ describe("Wake Lock", () => {
 
     server.close();
   });
+
+  it("warns and still ends the session when releasing the wake lock fails", async () => {
+    const releaseError = new Error("release failed");
+    const mockSentinel = mockWakeLockSentinel();
+    mockSentinel.release.mockRejectedValue(releaseError);
+    setupMockWakeLock(() => Promise.resolve(mockSentinel));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const server = new Server(
+      "wss://api.elevenlabs.io/voice/wakelock-release-fails"
+    );
+    const clientPromise = new Promise<Client>((resolve, reject) => {
+      server.on("connection", socket => resolve(socket));
+      server.on("error", reject);
+      setTimeout(() => reject(new Error("timeout")), 5000);
+    });
+
+    const conversationPromise = Conversation.startSession({
+      signedUrl: "wss://api.elevenlabs.io/voice/wakelock-release-fails",
+      connectionDelay: { default: 0 },
+      textOnly: false,
+    });
+
+    const client = await clientPromise;
+    client.send(
+      JSON.stringify({
+        type: "conversation_initiation_metadata",
+        conversation_initiation_metadata_event: {
+          conversation_id: "TEST_CONVERSATION_ID",
+          agent_output_audio_format: "pcm_16000",
+        },
+      })
+    );
+
+    const conversation = await conversationPromise;
+
+    await expect(conversation.endSession()).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalledWith(
+      "Error releasing wake lock:",
+      releaseError
+    );
+
+    warn.mockRestore();
+    server.close();
+  });
+
+  it("warns and throws the setup error when releasing the wake lock also fails", async () => {
+    const releaseError = new Error("release failed");
+    const mockSentinel = mockWakeLockSentinel();
+    mockSentinel.release.mockRejectedValue(releaseError);
+    setupMockWakeLock(() => Promise.resolve(mockSentinel));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const setupError = new Error("microphone unavailable");
+    const getUserMedia = vi
+      .spyOn(navigator.mediaDevices, "getUserMedia")
+      .mockRejectedValue(setupError);
+
+    await expect(
+      Conversation.startSession({
+        signedUrl: "wss://api.elevenlabs.io/voice/wakelock-both-fail",
+        connectionDelay: { default: 0 },
+        textOnly: false,
+      })
+    ).rejects.toBe(setupError);
+    expect(warn).toHaveBeenCalledWith(
+      "Error releasing wake lock:",
+      releaseError
+    );
+
+    getUserMedia.mockRestore();
+    warn.mockRestore();
+  });
 });
 
 async function sleep(ms: number) {
