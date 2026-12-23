@@ -588,6 +588,7 @@ function useConversationSetup() {
     let persistenceUnavailable = false;
     // Applied once the conversation exists, so a mute while connecting holds.
     let micMuted = false;
+    let agentVolume = 1;
 
     const navigationResumeStore = createNavigationResumeStore(config, {
       voiceResume: !!widgetConfig.peek().voice_resume,
@@ -809,9 +810,9 @@ function useConversationSetup() {
           lockRef.current = lock = Conversation.startSession({
             ...processedConfig,
             onConversationCreated: conversation => {
-              if (micMuted && conversation.type === "voice") {
-                conversation.setMicMuted(true);
-              }
+              if (conversation.type !== "voice") return;
+              if (micMuted) conversation.setMicMuted(true);
+              conversation.setVolume({ volume: agentVolume });
             },
             onModeChange: props => {
               mode.value = props.mode;
@@ -1391,6 +1392,7 @@ function useConversationSetup() {
       },
       // Mode effects run inside the SDK's disconnect, so skip a closed conversation
       setVolume: (volume: number) => {
+        agentVolume = volume;
         const conversation = conversationRef.current;
         if (conversation?.isOpen()) conversation.setVolume({ volume });
       },
