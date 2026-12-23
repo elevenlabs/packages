@@ -1,4 +1,4 @@
-import { useComputed, useSignal } from "@preact/signals";
+import { useComputed, useSignal, useSignalEffect } from "@preact/signals";
 import {
   useFirstMessage,
   useIsConversationTextOnly,
@@ -32,6 +32,11 @@ import { useExpandForCarousels } from "../utils/useExpandForCarousels";
 import { PoweredBy } from "./PoweredBy";
 import { useVisualViewportFit } from "../utils/useVisualViewportFit";
 import { useBodyScrollLock } from "../utils/useBodyScrollLock";
+
+// TypeScript's DOM types don't include CloseWatcher yet
+type CloseWatcherWindow = Window & {
+  CloseWatcher?: new () => { onclose: (() => void) | null; destroy(): void };
+};
 
 interface SheetProps {
   open: Signalish<boolean>;
@@ -78,6 +83,17 @@ export function Sheet({ open, onClose }: SheetProps) {
   useBodyScrollLock(
     useComputed(() => isFullscreen.value && openSignal.value)
   );
+
+  // Android's back button closes a full-screen sheet instead of leaving the page
+  useSignalEffect(() => {
+    const CloseWatcher = (window as CloseWatcherWindow).CloseWatcher;
+    if (!onClose || !openSignal.value || !isFullscreen.value || !CloseWatcher) {
+      return;
+    }
+    const watcher = new CloseWatcher();
+    watcher.onclose = onClose;
+    return () => watcher.destroy();
+  });
 
   const localFirstMessage = useComputed(() => {
     const raw = firstMessage.value;
