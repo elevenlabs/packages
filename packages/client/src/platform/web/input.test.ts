@@ -363,6 +363,11 @@ describe("MediaDeviceInput recovery", () => {
         env.audioContext.state = state;
         env.audioContext.addEventListener.mock.calls[0]?.[1]();
       },
+      sendVolume(volume: number) {
+        for (const [, listener] of env.port.addEventListener.mock.calls) {
+          listener({ data: [new Int16Array(1), volume] });
+        }
+      },
       waitsForGesture: () =>
         addGesture.mock.calls.length > removeGesture.mock.calls.length,
       // One tap fires both events
@@ -482,6 +487,65 @@ describe("MediaDeviceInput recovery", () => {
     next.track.setMuted(true);
     await env.tap();
     expect(env.onError).toHaveBeenCalledTimes(3);
+    await env.input.close();
+  });
+
+  it("retries a track that keeps ending once, then waits for a gesture", async () => {
+    const env = await startInput();
+    env.getUserMedia.mockImplementation(async () => {
+      const { stream, track } = streamFor("mic-1");
+      setTimeout(() => track.end(), 0);
+      return stream;
+    });
+
+    env.track.end();
+    await new Promise(resolve => setTimeout(resolve, 100));
+    env.sendVolume(0);
+    env.sendVolume(0.5);
+    expect(env.getUserMedia).toHaveBeenCalledTimes(1);
+    expect(env.waitsForGesture()).toBe(true);
+
+    await env.tap();
+    await new Promise(resolve => setTimeout(resolve, 100));
+    expect(env.getUserMedia).toHaveBeenCalledTimes(2);
+    expect(env.waitsForGesture()).toBe(true);
+    await env.input.close();
+  });
+
+  it("recovers at once again after the new track has delivered sound", async () => {
+    const env = await startInput();
+    const second = streamFor("mic-1");
+    env.getUserMedia
+      .mockResolvedValueOnce(second.stream)
+      .mockResolvedValueOnce(streamFor("mic-1").stream);
+
+    env.track.end();
+    await flush();
+    env.sendVolume(0.5);
+
+    second.track.end();
+    await flush();
+    expect(env.getUserMedia).toHaveBeenCalledTimes(2);
+    expect(env.waitsForGesture()).toBe(false);
+    await env.input.close();
+  });
+
+  it("does not report again when a reopened track ends before any sound", async () => {
+    const env = await startInput();
+    const second = streamFor("mic-1");
+    env.getUserMedia
+      .mockRejectedValueOnce(failure("NotReadableError"))
+      .mockResolvedValueOnce(second.stream)
+      .mockRejectedValue(failure("NotReadableError"));
+
+    env.track.end();
+    await flush();
+    await env.tap();
+    second.track.end();
+    await env.tap();
+
+    expect(env.getUserMedia.mock.calls.length).toBeGreaterThan(2);
+    expect(env.onError).toHaveBeenCalledOnce();
     await env.input.close();
   });
 

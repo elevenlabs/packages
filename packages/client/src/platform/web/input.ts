@@ -12,6 +12,7 @@ import {
   type InputConfig,
   type InputEventTarget,
   type InputListener,
+  type InputMessageEvent,
 } from "../../InputController.js";
 import {
   createAnalyserVolumeProvider,
@@ -203,6 +204,7 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
 
   private recoverOnGesture = false;
   private reportedFailure: string | null = null;
+  private awaitingSound = false;
 
   private isTrackLost(): boolean {
     const [track] = this.inputStream.getAudioTracks();
@@ -236,14 +238,31 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
   };
 
   private readonly handleTrackEnded = () => {
+    // A reopened track that ends before any sound would otherwise retry forever.
+    if (this.awaitingSound) {
+      this.updateRecovery();
+      return;
+    }
+
+    this.awaitingSound = true;
+    this.addListener(this.handleSound);
     this.reportedFailure = null;
     this.updateRecovery();
     void this.recover();
   };
 
+  private readonly handleSound = (event: InputMessageEvent) => {
+    const [, volume] = event.data;
+    if (volume > 0 && !this.isTrackLost()) {
+      this.awaitingSound = false;
+      this.removeListener(this.handleSound);
+      this.updateRecovery();
+    }
+  };
+
   private readonly updateRecovery = () => {
     const trackLost = this.isTrackLost();
-    if (!trackLost) {
+    if (!trackLost && !this.awaitingSound) {
       this.reportedFailure = null;
     }
     this.setRecoverOnGesture(

@@ -69,6 +69,7 @@ describe("MediaDeviceInput", () => {
       return {
         chunks,
         context: resume.mock.contexts[0] as AudioContext,
+        getUserMedia,
         resume,
         track: stream.getAudioTracks()[0]!,
       };
@@ -118,6 +119,29 @@ describe("MediaDeviceInput", () => {
       document.dispatchEvent(new Event("click"));
       await vi.waitFor(() => expect(chunks.some(hasSound)).toBe(true), 3000);
       expect(track.readyState).toBe("ended");
+    });
+
+    it("reopens an ended track again only after it delivered sound, even while muted", async () => {
+      const { getUserMedia } = await startInput();
+      const stopListening = vi.spyOn(
+        MessagePort.prototype,
+        "removeEventListener"
+      );
+      await input!.setMuted(true);
+
+      async function endCurrentTrack() {
+        const stream = await getUserMedia.mock.results.at(-1)!.value;
+        const [track] = stream.getAudioTracks();
+        track.stop();
+        track.dispatchEvent(new Event("ended"));
+      }
+
+      await endCurrentTrack();
+      await vi.waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(2));
+      await vi.waitFor(() => expect(stopListening).toHaveBeenCalled(), 3000);
+
+      await endCurrentTrack();
+      await vi.waitFor(() => expect(getUserMedia).toHaveBeenCalledTimes(3));
     });
   });
 
