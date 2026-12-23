@@ -458,6 +458,9 @@ const ALIGNMENT = {
 };
 const SILENCE_100MS = btoa(String.fromCharCode(...new Uint8Array(3200)));
 const SILENCE_1S = btoa(String.fromCharCode(...new Uint8Array(32000)));
+const TONE_1S = btoa(
+  ("\x00\x40".repeat(16) + "\x00\xc0".repeat(16)).repeat(500)
+);
 
 async function startPlaybackSession(path: string, callbacks: Callbacks) {
   const server = new Server(`wss://api.elevenlabs.io/voice/${path}`);
@@ -538,6 +541,26 @@ describe("Audio alignment playback", () => {
       })
     );
     expect(onAudioAlignmentPlayback).toHaveBeenCalledTimes(2);
+
+    await conversation.endSession();
+    server.close();
+  });
+});
+
+describe("Interrupted audio playback", () => {
+  it("does not play audio from before the interruption that arrives after it", async () => {
+    const { server, conversation, send, sendAudio } =
+      await startPlaybackSession("interrupted-audio", {});
+
+    send({ type: "interruption", interruption_event: { event_id: 200 } });
+    sendAudio(150, { audio: TONE_1S });
+    await sleep(500);
+    expect(conversation.getOutputVolume()).toBe(0);
+
+    sendAudio(200, { audio: TONE_1S });
+    await vi.waitFor(() =>
+      expect(conversation.getOutputVolume()).toBeGreaterThan(0)
+    );
 
     await conversation.endSession();
     server.close();

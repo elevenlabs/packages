@@ -278,6 +278,115 @@ describe("WebSocketConnection", () => {
     expect(listener).not.toHaveBeenCalled();
   });
 
+  describe("audio after an interruption", () => {
+    const send = (message: object) =>
+      emit("message", { data: JSON.stringify(message) });
+    const sendAudio = (event_id?: number) =>
+      send({
+        type: "audio",
+        audio_event: { audio_base_64: `chunk-${event_id}`, event_id },
+      });
+    const sendInterruption = (event_id: number) =>
+      send({ type: "interruption", interruption_event: { event_id } });
+    const sendSpeaker = (event_id: number, voice_id: string) =>
+      send({
+        type: "agent_speaker",
+        agent_speaker_event: { event_id, voice_id },
+      });
+
+    async function createListeningConnection() {
+      const connection = await createConnection();
+      const chunks: string[] = [];
+      connection.addListener(event => chunks.push(event.audio_base_64));
+      return { connection, chunks };
+    }
+
+    it("drops only chunks older than the interruption", async () => {
+      const { chunks } = await createListeningConnection();
+
+      sendAudio(3);
+      sendInterruption(5);
+      sendAudio(4);
+      sendAudio(5);
+      sendAudio(6);
+
+      expect(chunks).toEqual(["chunk-3", "chunk-5", "chunk-6"]);
+    });
+
+    it("compares against the latest of several interruptions", async () => {
+      const { chunks } = await createListeningConnection();
+
+      sendInterruption(5);
+      sendAudio(6);
+      sendInterruption(8);
+      sendAudio(6);
+      sendAudio(8);
+
+      expect(chunks).toEqual(["chunk-6", "chunk-8"]);
+    });
+
+    it("keeps chunks that arrive without an event id", async () => {
+      const { chunks } = await createListeningConnection();
+
+      sendInterruption(5);
+      sendAudio();
+
+      expect(chunks).toEqual(["chunk-undefined"]);
+    });
+
+    it("drops chunks buffered before the interruption", async () => {
+      const connection = await createConnection();
+      const listener = vi.fn();
+
+      sendAudio(3);
+      sendInterruption(5);
+      sendAudio(4);
+      sendAudio(5);
+      connection.addListener(listener);
+
+      expect(listener.mock.calls).toEqual([[{ audio_base_64: "chunk-5" }]]);
+    });
+
+    it("still reports dropped chunks to message subscribers", async () => {
+      const { connection, chunks } = await createListeningConnection();
+      const onMessage = vi.fn();
+      connection.onMessage(onMessage);
+
+      sendInterruption(5);
+      sendAudio(3);
+
+      expect(chunks).toEqual([]);
+      expect(onMessage).toHaveBeenCalledWith({
+        type: "audio",
+        audio_event: { audio_base_64: "chunk-3", event_id: 3 },
+      });
+    });
+
+    it("does not tag the next response with the speaker of a dropped chunk", async () => {
+      const connection = await createConnection();
+      const listener = vi.fn();
+      connection.addListener(listener);
+
+      sendInterruption(5);
+      sendSpeaker(3, "narrator");
+      sendAudio(3);
+      sendAudio(5);
+
+      expect(listener).toHaveBeenLastCalledWith({ audio_base_64: "chunk-5" });
+    });
+
+    it("starts a new connection without the previous interruption", async () => {
+      await createListeningConnection();
+      sendInterruption(5);
+
+      listeners.clear();
+      const { chunks } = await createListeningConnection();
+      sendAudio(1);
+
+      expect(chunks).toEqual(["chunk-1"]);
+    });
+  });
+
   it("properly reports sent messages", async () => {
     const connection = await createConnection();
     const listener = vi.fn();

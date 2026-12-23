@@ -36,6 +36,7 @@ export class WebSocketConnection
   private outputListeners: Set<OutputListener> = new Set();
   private pendingSpeaker: AgentSpeakerEvent["agent_speaker_event"] | undefined;
   private pendingAudioEvents: OutputAudioEvent[] = [];
+  private lastInterruptEventId = 0;
 
   private constructor(
     private readonly socket: WebSocket,
@@ -289,12 +290,13 @@ export class WebSocketConnection
       return;
     }
 
-    if (
-      parsedEvent.type === "interruption" &&
-      this.pendingSpeaker &&
-      this.pendingSpeaker.event_id < parsedEvent.interruption_event.event_id
-    ) {
-      this.pendingSpeaker = undefined;
+    if (parsedEvent.type === "interruption") {
+      const { event_id } = parsedEvent.interruption_event;
+      this.lastInterruptEventId = event_id;
+      this.pendingAudioEvents = [];
+      if (this.pendingSpeaker && this.pendingSpeaker.event_id < event_id) {
+        this.pendingSpeaker = undefined;
+      }
       return;
     }
 
@@ -306,6 +308,9 @@ export class WebSocketConnection
       if (this.pendingSpeaker && event_id >= this.pendingSpeaker.event_id) {
         voice_id = this.pendingSpeaker.voice_id;
         this.pendingSpeaker = undefined;
+      }
+      if (event_id < this.lastInterruptEventId) {
+        return;
       }
       const audioEvent: OutputAudioEvent =
         alignment || voice_id
