@@ -118,6 +118,9 @@ export class WebAudioAdapter implements WebRTCAudioAdapter {
       sampleRate: format.sampleRate,
     });
     worklet.port.onmessage = (event: MessageEvent) => {
+      // Typed messages such as resampler_ready / resampler_error are objects,
+      // not [audioData, maxVolume] tuples; destructuring them would throw.
+      if (!Array.isArray(event.data)) return;
       const [audioData, maxVolume] = event.data;
       onAudioData(audioData.buffer, maxVolume);
     };
