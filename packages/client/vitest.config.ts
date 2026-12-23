@@ -23,6 +23,9 @@ export default defineConfig({
             "src/index.test.ts",
             "src/utils/input.test.ts",
             "src/utils/selfHostedWorklets.test.ts",
+            // Also run in Node (above) for the fallback path; Chromium
+            // exercises the native Uint8Array base64 methods.
+            "src/utils/audio.test.ts",
           ],
           browser: {
             enabled: true,
