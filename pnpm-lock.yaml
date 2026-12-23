@@ -294,35 +294,35 @@ importers:
         specifier: ^5.2.0
         version: 5.2.0
       '@lezer/common':
-        specifier: ^1.5.3
-        version: 1.5.3
+        specifier: ^1.5.7
+        version: 1.5.7
       '@lezer/highlight':
         specifier: ^1.2.5
         version: 1.2.5
       '@lezer/html':
-        specifier: ^1.3.13
-        version: 1.3.13
+        specifier: ^1.3.14
+        version: 1.3.14
       '@lezer/javascript':
-        specifier: ^1.5.6
-        version: 1.5.6
+        specifier: ^1.5.8
+        version: 1.5.8
       '@lezer/json':
         specifier: ^1.0.3
         version: 1.0.3
       '@lezer/lr':
-        specifier: ^1.4.11
-        version: 1.4.11
+        specifier: ^1.4.14
+        version: 1.4.14
       '@lezer/markdown':
-        specifier: ^1.8.1
-        version: 1.8.1
+        specifier: ^1.8.3
+        version: 1.8.3
       '@lezer/python':
-        specifier: ^1.1.19
-        version: 1.1.19
+        specifier: ^1.1.22
+        version: 1.1.22
       '@lezer/xml':
-        specifier: ^1.0.6
-        version: 1.0.6
+        specifier: ^1.0.7
+        version: 1.0.7
       '@lezer/yaml':
-        specifier: ^1.0.4
-        version: 1.0.4
+        specifier: ^1.1.0
+        version: 1.1.0
       '@preact/signals':
         specifier: ^2.11.4
         version: 2.11.4(preact@10.28.0)
@@ -633,8 +633,8 @@ packages:
   '@asyncapi/generator-components@0.5.0':
     resolution: {integrity: sha512-yZo/zF4jE5KzvFpC5sYxI8vBkBZiU9hw68H7nUeghnuDTFOuAPoMesPTC/TiGBHn1AxFnyoq+ALhpFjPQuqSYQ==}
 
-  '@asyncapi/generator-components@1.0.0':
-    resolution: {integrity: sha512-6yf1yUjmSJEwKLiDurwWnY7CQz2RfbdH7gmGpTPJWyqBjqklxyyWMqKLDbluNABwwHdttsDqK56TyJ/hHsR0Zw==}
+  '@asyncapi/generator-components@0.9.4':
+    resolution: {integrity: sha512-zIBdSZ18u6gwwH1BqovyHOawvcCkuCdLs6JOyNIQmpVyB0o/+IbQVPLWDiH37hAwp53YYPYXHYd+MNmDMmUHLg==}
 
   '@asyncapi/generator-helpers@1.1.0':
     resolution: {integrity: sha512-QjvDmLv6yFbHDoVzIRcBB09TXOcqAqTmSCPJ29fR8kjnL1js2G1GwmMIuZRNWCOAK+c5WT4ATUz8PbwAlbeU0Q==}
@@ -665,10 +665,6 @@ packages:
   '@asyncapi/modelina-cli@5.10.1':
     resolution: {integrity: sha512-qBPW0XDfQkHNyhrStd4e5midehoy9PUPHVz0koyf2s9rg/SpossUyCFCYWD6n34ru1tNH1Mkjhuuu9iFNcAMvg==}
     hasBin: true
-
-  '@asyncapi/modelina@4.4.3':
-    resolution: {integrity: sha512-p0dLWCkPM7drK3ueTKEBeRfdkA4jD8+ZPRWP4LRSkPGsmHJ3MzNyWpzn6t9GmUlwmVJVbYxKjsNdEarHK3vy9w==}
-    engines: {node: '>=18'}
 
   '@asyncapi/modelina@5.10.1':
     resolution: {integrity: sha512-mvk77+ls2ia+w3uQftJ7s6/Yid4lO+1IgbTkJ94mGSV9Qqk1n+ln5dz2snccARI5ubdy3ofKb3QP2Dq/OGeH8A==}
@@ -3352,35 +3348,35 @@ packages:
   '@kwsites/promise-deferred@1.1.1':
     resolution: {integrity: sha512-GaHYm+c0O9MjZRu0ongGBRbinu8gVAMd2UZjji6jVmqKtZluZnptXGWhz1E8j8D2HJ3f/yMxKAUC0b+57wncIw==}
 
-  '@lezer/common@1.5.3':
-    resolution: {integrity: sha512-H0iErY4e43LpXbYDyBci5W4v/RwTgGV3YzYOlJPiGZ8RY8w51kVE+xLn1tg3Z6UmSfyETvtsUK3r7YsgDQEI7Q==}
+  '@lezer/common@1.5.7':
+    resolution: {integrity: sha512-3+3PN+M/3xSjrlQz8/wBPOl+JYGJ+G37ZszHfnhphFwj41qPUPxsz4WEic3ZyVpL23rX1qefaGqz0lA7jGUqwg==}
 
   '@lezer/highlight@1.2.5':
     resolution: {integrity: sha512-O1GMVKgtf5YspFaRzpmqkVgMtIk2HG9uMAbH6wdAIdNh3TVzCsch/+cRi+6l2//UGDKe6NB9BW3cvuR5ezMQ0w==}
 
-  '@lezer/html@1.3.13':
-    resolution: {integrity: sha512-oI7n6NJml729m7pjm9lvLvmXbdoMoi2f+1pwSDJkl9d68zGr7a9Btz8NdHTGQZtW2DA25ybeuv/SyDb9D5tseg==}
+  '@lezer/html@1.3.14':
+    resolution: {integrity: sha512-eX9cwtLgt4q+C+M0ILnAf83PWkoF4OWijkk7sJmmnHhG/hZNKi4CHS1Fsk2xrvL3LkpaBokNuK7awwyL/Hc6kA==}
 
-  '@lezer/javascript@1.5.6':
-    resolution: {integrity: sha512-sEvOqpl4vJQca0NugSQK02vQPbc5KrvoojnYGoqqFgFO0MtcYhwGiHKVEB+LuXYJnfyXo4QPA8ztbrEa4Fw5NA==}
+  '@lezer/javascript@1.5.8':
+    resolution: {integrity: sha512-iUlrcmNPQNI4oK+a4dQsuswiLrXcUqXH2lWuVSxaRsLyWkQC/sla2qKwQQeiEL/lMDTwGNinQUQwRCvEjkiO8A==}
 
   '@lezer/json@1.0.3':
     resolution: {integrity: sha512-BP9KzdF9Y35PDpv04r0VeSTKDeox5vVr3efE7eBbx3r4s3oNLfunchejZhjArmeieBH+nVOpgIiBJpEAv8ilqQ==}
 
-  '@lezer/lr@1.4.11':
-    resolution: {integrity: sha512-UwgZcl1R66H2hDzBrA7kWyYmX6s8p5TQ+e/t7CuvgCtBEPxbEPaHYHu+pJBvTvDotEJpuQkJjbXuHiw5Cixxgw==}
+  '@lezer/lr@1.4.14':
+    resolution: {integrity: sha512-f1RBJ41YrcpBXZZyQ29T47mF0QiMlkyPzmAfjejqBIl4pbtsF2lXMVcxI6KR4JjDvT4Jn3Jl2KlQECP74L8r3Q==}
 
-  '@lezer/markdown@1.8.1':
-    resolution: {integrity: sha512-M5YmEcKWO4mJ45Y1hECwqyu8cLv25EiXOK554PVOvDOWOP0olwelHHQUWr9sjF+d1bENVhy0nfJ8E57XZUTiXg==}
+  '@lezer/markdown@1.8.3':
+    resolution: {integrity: sha512-rI5BN6IpWmigtUPwvWvFck8/nptMhyYshEKCnyponMu8B+lBlt1d9rMbwHm4ejS+wd1fwd6P7hgAWZirfZ1lYg==}
 
-  '@lezer/python@1.1.19':
-    resolution: {integrity: sha512-MhQIURHRytsNzP/YXnqpYKW6la6voAH3kyplTOOiCdjyFY6cWWGFVmYVdHIPrElqSDf4iCDktQCockB9FxuhzQ==}
+  '@lezer/python@1.1.22':
+    resolution: {integrity: sha512-GWrnkZE2KAHPIcuMXiWlYsqR8yMj/1Nb2zQCeA4KpdmQWoJLPnXAVHRL2sZlJVCsgEfgAuyQF/n2hVmPyn7zEw==}
 
-  '@lezer/xml@1.0.6':
-    resolution: {integrity: sha512-CdDwirL0OEaStFue/66ZmFSeppuL6Dwjlk8qk153mSQwiSH/Dlri4GNymrNWnUmPl2Um7QfV1FO9KFUyX3Twww==}
+  '@lezer/xml@1.0.7':
+    resolution: {integrity: sha512-hsbTCF0KaRBCdr51nZckW0LWyuv5tD9gvW1wHYHfesCsp7OCR7Y48Vs+tAKW8E2fKU+LcCBoI9eziZkLwOH72w==}
 
-  '@lezer/yaml@1.0.4':
-    resolution: {integrity: sha512-2lrrHqxalACEbxIbsjhqGpSW8kWpUKuY6RHgnSAFZa6qK62wvnPxA8hGOwOoDbwHcOFs5M4o27mjGu+P7TvBmw==}
+  '@lezer/yaml@1.1.0':
+    resolution: {integrity: sha512-BQYEPmT/2aOJM5mJ0dwDmGp33CyQb9XBAEh389zSnsvO/4WgPx1HGNqz5ZwP8hYkZaDNf757XyHIjAf2gUu49w==}
 
   '@livekit/components-core@0.12.13':
     resolution: {integrity: sha512-DQmi84afHoHjZ62wm8y+XPNIDHTwFHAltjd3lmyXj8UZHOY7wcza4vFt1xnghJOD5wLRY58L1dkAgAw59MgWvw==}
@@ -13627,12 +13623,12 @@ snapshots:
       - encoding
       - supports-color
 
-  '@asyncapi/generator-components@1.0.0(@asyncapi/raml-dt-schema-parser@4.0.24(encoding@0.1.14))(@types/babel__core@7.20.5)(encoding@0.1.14)':
+  '@asyncapi/generator-components@0.9.4(@types/babel__core@7.20.5)(encoding@0.1.14)':
     dependencies:
+      '@asyncapi/generator-helpers': 1.2.0
       '@asyncapi/generator-react-sdk': 1.2.0(@types/babel__core@7.20.5)(encoding@0.1.14)
-      '@asyncapi/modelina': 4.4.3(@asyncapi/raml-dt-schema-parser@4.0.24(encoding@0.1.14))(encoding@0.1.14)
+      '@asyncapi/modelina': 5.10.1(encoding@0.1.14)
     transitivePeerDependencies:
-      - '@asyncapi/raml-dt-schema-parser'
       - '@swc/core'
       - '@swc/wasm'
       - '@types/babel__core'
@@ -13688,7 +13684,7 @@ snapshots:
 
   '@asyncapi/generator@3.0.1(@asyncapi/raml-dt-schema-parser@4.0.24(encoding@0.1.14))(@types/babel__core@7.20.5)(@types/node@22.19.2)(encoding@0.1.14)':
     dependencies:
-      '@asyncapi/generator-components': 1.0.0(@asyncapi/raml-dt-schema-parser@4.0.24(encoding@0.1.14))(@types/babel__core@7.20.5)(encoding@0.1.14)
+      '@asyncapi/generator-components': 0.9.4(@types/babel__core@7.20.5)(encoding@0.1.14)
       '@asyncapi/generator-helpers': 1.2.0
       '@asyncapi/generator-hooks': 0.1.2
       '@asyncapi/generator-react-sdk': 1.2.0(@types/babel__core@7.20.5)(encoding@0.1.14)
@@ -13779,23 +13775,6 @@ snapshots:
       - '@types/node'
       - encoding
       - supports-color
-
-  '@asyncapi/modelina@4.4.3(@asyncapi/raml-dt-schema-parser@4.0.24(encoding@0.1.14))(encoding@0.1.14)':
-    dependencies:
-      '@apidevtools/json-schema-ref-parser': 11.9.3
-      '@apidevtools/swagger-parser': 10.1.1(openapi-types@12.1.3)
-      '@asyncapi/multi-parser': 2.4.0(@asyncapi/raml-dt-schema-parser@4.0.24(encoding@0.1.14))(encoding@0.1.14)
-      '@asyncapi/parser': 3.6.0(encoding@0.1.14)
-      alterschema: 1.1.3(encoding@0.1.14)
-      change-case: 4.1.2
-      js-yaml: 4.3.3
-      openapi-types: 12.1.3
-      typescript-json-schema: 0.58.1
-    transitivePeerDependencies:
-      - '@asyncapi/raml-dt-schema-parser'
-      - '@swc/core'
-      - '@swc/wasm'
-      - encoding
 
   '@asyncapi/modelina@5.10.1(encoding@0.1.14)':
     dependencies:
@@ -14816,7 +14795,7 @@ snapshots:
     dependencies:
       '@babel/core': 7.12.9
       '@babel/helper-compilation-targets': 7.29.17
-      '@babel/helper-plugin-utils': 7.29.17
+      '@babel/helper-plugin-utils': 7.29.7
       debug: 4.4.3(supports-color@8.1.1)
       lodash.debounce: 4.0.8
       resolve: 1.22.14
@@ -14827,7 +14806,7 @@ snapshots:
     dependencies:
       '@babel/core': 7.29.19
       '@babel/helper-compilation-targets': 7.29.17
-      '@babel/helper-plugin-utils': 7.29.17
+      '@babel/helper-plugin-utils': 7.29.7
       debug: 4.4.3(supports-color@8.1.1)
       lodash.debounce: 4.0.8
       resolve: 1.22.14
@@ -14838,7 +14817,7 @@ snapshots:
     dependencies:
       '@babel/core': 7.29.7
       '@babel/helper-compilation-targets': 7.29.17
-      '@babel/helper-plugin-utils': 7.29.17
+      '@babel/helper-plugin-utils': 7.29.7
       debug: 4.4.3(supports-color@8.1.1)
       lodash.debounce: 4.0.8
       resolve: 1.22.14
@@ -14869,7 +14848,7 @@ snapshots:
 
   '@babel/helper-member-expression-to-functions@7.29.7':
     dependencies:
-      '@babel/traverse': 7.29.18
+      '@babel/traverse': 7.29.8
       '@babel/types': 7.29.18
     transitivePeerDependencies:
       - supports-color
@@ -15076,7 +15055,7 @@ snapshots:
   '@babel/helper-wrap-function@7.29.7':
     dependencies:
       '@babel/template': 7.29.17
-      '@babel/traverse': 7.29.18
+      '@babel/traverse': 7.29.8
       '@babel/types': 7.29.18
     transitivePeerDependencies:
       - supports-color
@@ -16870,22 +16849,22 @@ snapshots:
       '@codemirror/language': 6.12.3
       '@codemirror/state': 6.6.0
       '@codemirror/view': 6.40.0
-      '@lezer/common': 1.5.3
+      '@lezer/common': 1.5.7
 
   '@codemirror/commands@6.10.3':
     dependencies:
       '@codemirror/language': 6.12.3
       '@codemirror/state': 6.6.0
       '@codemirror/view': 6.40.0
-      '@lezer/common': 1.5.3
+      '@lezer/common': 1.5.7
 
   '@codemirror/language@6.12.3':
     dependencies:
       '@codemirror/state': 6.6.0
       '@codemirror/view': 6.40.0
-      '@lezer/common': 1.5.3
+      '@lezer/common': 1.5.7
       '@lezer/highlight': 1.2.5
-      '@lezer/lr': 1.4.11
+      '@lezer/lr': 1.4.14
       style-mod: 4.1.3
 
   '@codemirror/lint@6.9.5':
@@ -17988,56 +17967,56 @@ snapshots:
 
   '@kwsites/promise-deferred@1.1.1': {}
 
-  '@lezer/common@1.5.3': {}
+  '@lezer/common@1.5.7': {}
 
   '@lezer/highlight@1.2.5':
     dependencies:
-      '@lezer/common': 1.5.3
+      '@lezer/common': 1.5.7
 
-  '@lezer/html@1.3.13':
+  '@lezer/html@1.3.14':
     dependencies:
-      '@lezer/common': 1.5.3
+      '@lezer/common': 1.5.7
       '@lezer/highlight': 1.2.5
-      '@lezer/lr': 1.4.11
+      '@lezer/lr': 1.4.14
 
-  '@lezer/javascript@1.5.6':
+  '@lezer/javascript@1.5.8':
     dependencies:
-      '@lezer/common': 1.5.3
+      '@lezer/common': 1.5.7
       '@lezer/highlight': 1.2.5
-      '@lezer/lr': 1.4.11
+      '@lezer/lr': 1.4.14
 
   '@lezer/json@1.0.3':
     dependencies:
-      '@lezer/common': 1.5.3
+      '@lezer/common': 1.5.7
       '@lezer/highlight': 1.2.5
-      '@lezer/lr': 1.4.11
+      '@lezer/lr': 1.4.14
 
-  '@lezer/lr@1.4.11':
+  '@lezer/lr@1.4.14':
     dependencies:
-      '@lezer/common': 1.5.3
+      '@lezer/common': 1.5.7
 
-  '@lezer/markdown@1.8.1':
+  '@lezer/markdown@1.8.3':
     dependencies:
-      '@lezer/common': 1.5.3
+      '@lezer/common': 1.5.7
       '@lezer/highlight': 1.2.5
 
-  '@lezer/python@1.1.19':
+  '@lezer/python@1.1.22':
     dependencies:
-      '@lezer/common': 1.5.3
+      '@lezer/common': 1.5.7
       '@lezer/highlight': 1.2.5
-      '@lezer/lr': 1.4.11
+      '@lezer/lr': 1.4.14
 
-  '@lezer/xml@1.0.6':
+  '@lezer/xml@1.0.7':
     dependencies:
-      '@lezer/common': 1.5.3
+      '@lezer/common': 1.5.7
       '@lezer/highlight': 1.2.5
-      '@lezer/lr': 1.4.11
+      '@lezer/lr': 1.4.14
 
-  '@lezer/yaml@1.0.4':
+  '@lezer/yaml@1.1.0':
     dependencies:
-      '@lezer/common': 1.5.3
+      '@lezer/common': 1.5.7
       '@lezer/highlight': 1.2.5
-      '@lezer/lr': 1.4.11
+      '@lezer/lr': 1.4.14
 
   '@livekit/components-core@0.12.13(livekit-client@2.26.2(@types/dom-mediacapture-record@1.0.22))(tslib@2.9.1)':
     dependencies:
@@ -24492,7 +24471,7 @@ snapshots:
 
   hast-util-from-lezer@0.5.4:
     dependencies:
-      '@lezer/common': 1.5.3
+      '@lezer/common': 1.5.7
       '@lezer/highlight': 1.2.5
       '@types/hast': 3.0.4
 
