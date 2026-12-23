@@ -23,6 +23,13 @@ export function ConversationModeProvider({
   const [mode, setMode] = useState<Mode>("listening");
 
   useRegisterCallbacks({
+    onStatusChange({ status }) {
+      // If a new session replaced one that was still ending, that session's
+      // onDisconnect is dropped, so reset here as well.
+      if (status === "connecting") {
+        setMode("listening");
+      }
+    },
     onModeChange({ mode: newMode }) {
       setMode(newMode);
     },
