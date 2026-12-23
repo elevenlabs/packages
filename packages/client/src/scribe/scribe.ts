@@ -460,6 +460,8 @@ export class ScribeRealtime {
         connection._audioCleanup = undefined;
       }
     } catch (error) {
+      // Permission can be denied after the app or server has ended the session.
+      if (connection._closed) return;
       console.error("Failed to start microphone streaming:", error);
       connection._emitError(error);
 
