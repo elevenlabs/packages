@@ -186,7 +186,9 @@ export async function webSessionSetup(
             try {
               await wakeLock?.release();
               wakeLock = null;
-            } catch (_e) {}
+            } catch (_e) {
+              // Failing to release the wake lock must not fail the teardown
+            }
           },
         ]),
     };
@@ -200,7 +202,9 @@ export async function webSessionSetup(
     try {
       await wakeLock?.release();
       wakeLock = null;
-    } catch (_e) {}
+    } catch (_e) {
+      // Keep going so the original setup error is the one that is thrown
+    }
     discardStashedAudioContext();
     throw error;
   }
