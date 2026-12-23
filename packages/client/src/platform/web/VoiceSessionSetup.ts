@@ -1,5 +1,4 @@
 import type { Options } from "../../BaseConversation.js";
-import type { BaseConnection } from "../../utils/BaseConnection.js";
 import {
   setSetupStrategy,
   setupWebRTCSession,
@@ -8,7 +7,6 @@ import {
 import { MediaDeviceOutput } from "./output.js";
 import { MediaDeviceInput } from "./input.js";
 import { WebSocketConnection } from "../../utils/WebSocketConnection.js";
-import { WebRTCConnection } from "../../utils/WebRTCConnection.js";
 import { attachInputToConnection } from "../../utils/attachInputToConnection.js";
 import { attachConnectionToOutput } from "../../utils/attachConnectionToOutput.js";
 import { createConnection } from "../../utils/ConnectionFactory.js";
@@ -31,7 +29,7 @@ async function requestWakeLock(): Promise<WakeLockSentinel | null> {
     // unavailable without HTTPS, including localhost in dev
     try {
       return await navigator.wakeLock.request("screen");
-    } catch (_e) {
+    } catch {
       // Wake Lock is not required for the conversation to work
     }
   }
@@ -186,7 +184,7 @@ export async function webSessionSetup(
             try {
               await wakeLock?.release();
               wakeLock = null;
-            } catch (_e) {}
+            } catch {}
           },
         ]),
     };
@@ -200,7 +198,7 @@ export async function webSessionSetup(
     try {
       await wakeLock?.release();
       wakeLock = null;
-    } catch (_e) {}
+    } catch {}
     discardStashedAudioContext();
     throw error;
   }

@@ -59,7 +59,8 @@ async function addWorkletModule({
     URLCache.set(key, moduleURL);
   } catch (error) {
     throw new Error(
-      `Failed to load the ${name} worklet module. Make sure the browser supports AudioWorklets. If you are using a strict CSP, you may need to self-host the worklet files.`
+      `Failed to load the ${name} worklet module. Make sure the browser supports AudioWorklets. If you are using a strict CSP, you may need to self-host the worklet files.`,
+      { cause: error }
     );
   }
 }

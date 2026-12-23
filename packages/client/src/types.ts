@@ -2,7 +2,6 @@ import type {
   AgentTypingClientEvent,
   AudioEventAlignment,
   ClientToolCallClientEvent,
-  ExternalAgentConnectedClientEvent,
   McpToolCallClientEvent,
   McpConnectionStatusClientEvent,
   AgentToolRequestClientEvent,

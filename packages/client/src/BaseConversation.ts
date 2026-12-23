@@ -464,7 +464,7 @@ export abstract class BaseConversation {
     }
   }
 
-  protected handleAudio(event: AgentAudioEvent) {}
+  protected handleAudio(_event: AgentAudioEvent) {}
 
   protected async handleMCPToolCall(event: MCPToolCallClientEvent) {
     const toolCall = event.mcp_tool_call;
