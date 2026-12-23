@@ -53,6 +53,74 @@ describe("MediaDeviceInput", () => {
     expect(newTracks.every(track => track.readyState === "ended")).toBe(true);
   });
 
+  describe("after an interruption", () => {
+    async function startInput() {
+      const resume = vi.spyOn(AudioContext.prototype, "resume");
+      const getUserMedia = vi.spyOn(navigator.mediaDevices, "getUserMedia");
+      input = await MediaDeviceInput.create({
+        sampleRate: 16000,
+        format: "pcm",
+      });
+      const chunks: Int16Array[] = [];
+      input.addListener(({ data: [audio] }) => {
+        chunks.push(audio as unknown as Int16Array);
+      });
+      const stream = await getUserMedia.mock.results[0]!.value;
+      return {
+        chunks,
+        context: resume.mock.contexts[0] as AudioContext,
+        resume,
+        track: stream.getAudioTracks()[0]!,
+      };
+    }
+
+    function wait(ms: number) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    function hasSound(chunk: Int16Array) {
+      return chunk.some(sample => sample !== 0);
+    }
+
+    it("sends chunks again after they stop with the context", async () => {
+      const { chunks, context, resume } = await startInput();
+      await vi.waitFor(() => expect(chunks.length).toBeGreaterThan(0));
+
+      resume.mockResolvedValue(undefined);
+      await context.suspend();
+      await vi.waitFor(() => expect(resume).toHaveBeenCalledTimes(2));
+      await wait(200);
+      chunks.length = 0;
+      await wait(500);
+      expect(chunks).toHaveLength(0);
+
+      resume.mockRestore();
+      document.dispatchEvent(new Event("click"));
+      await vi.waitFor(() => expect(chunks.length).toBeGreaterThan(0));
+      expect(context.state).toBe("running");
+    });
+
+    it("sends sound again after chunks turn silent with the track", async () => {
+      const { chunks, context, track } = await startInput();
+      await vi.waitFor(() => expect(chunks.some(hasSound)).toBe(true), 3000);
+
+      // A disabled track renders silence like a muted one
+      track.enabled = false;
+      Object.defineProperty(track, "muted", { value: true });
+      track.dispatchEvent(new Event("mute"));
+      await wait(200);
+      chunks.length = 0;
+      await wait(1500);
+      expect(context.state).toBe("running");
+      expect(chunks.length).toBeGreaterThan(0);
+      expect(chunks.some(hasSound)).toBe(false);
+
+      document.dispatchEvent(new Event("click"));
+      await vi.waitFor(() => expect(chunks.some(hasSound)).toBe(true), 3000);
+      expect(track.readyState).toBe("ended");
+    });
+  });
+
   describe("with resampling", () => {
     const SAMPLE_RATE = 16000;
     const RESAMPLED = 0.25;

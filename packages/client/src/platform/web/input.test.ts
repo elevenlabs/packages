@@ -13,11 +13,29 @@ import { loadRawAudioProcessor } from "./rawAudioProcessor.generated.js";
 
 const INPUT = { format: "pcm" as const, sampleRate: 16000 };
 
+class FakeTrack extends EventTarget {
+  muted = false;
+  readyState: MediaStreamTrackState = "live";
+  stop = vi.fn();
+  getSettings = vi.fn(() => ({ deviceId: this.deviceId, sampleRate: 16000 }));
+
+  constructor(private readonly deviceId: string) {
+    super();
+  }
+
+  setMuted(muted: boolean) {
+    this.muted = muted;
+    this.dispatchEvent(new Event(muted ? "mute" : "unmute"));
+  }
+
+  end() {
+    this.readyState = "ended";
+    this.dispatchEvent(new Event("ended"));
+  }
+}
+
 function installInputEnvironment() {
-  const track = {
-    stop: vi.fn(),
-    getSettings: vi.fn(() => ({ deviceId: "mic-1", sampleRate: 16000 })),
-  };
+  const track = new FakeTrack("mic-1");
   const stream = {
     getTracks: vi.fn(() => [track]),
     getAudioTracks: vi.fn(() => [track]),
@@ -48,7 +66,9 @@ function installInputEnvironment() {
   };
   const audioContext = {
     sampleRate: INPUT.sampleRate,
-    state: "running" as AudioContextState,
+    state: "running" as string,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
     close: vi.fn().mockResolvedValue(undefined),
     resume: vi.fn().mockResolvedValue(undefined),
     createAnalyser: vi.fn(() => analyser),
@@ -174,10 +194,7 @@ function deferred<T>() {
 }
 
 function streamFor(deviceId: string) {
-  const track = {
-    stop: vi.fn(),
-    getSettings: vi.fn(() => ({ deviceId, sampleRate: 16000 })),
-  };
+  const track = new FakeTrack(deviceId);
   return {
     stream: {
       id: deviceId,
@@ -317,5 +334,248 @@ describe("MediaDeviceInput.setDevice", () => {
       input.setDevice({ inputDeviceId: "laptop" })
     ).resolves.toBeUndefined();
     expect(laptop.track.stop).toHaveBeenCalledOnce();
+  });
+});
+
+describe("MediaDeviceInput recovery", () => {
+  afterEach(() => {
+    vi.mocked(loadRawAudioProcessor).mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  async function startInput() {
+    const env = installInputEnvironment();
+    const gestures = new EventTarget();
+    const addGesture = vi.spyOn(gestures, "addEventListener");
+    const removeGesture = vi.spyOn(gestures, "removeEventListener");
+    vi.stubGlobal("document", gestures);
+    const onError = vi.fn();
+    const input = await MediaDeviceInput.create({ ...INPUT, onError });
+    const getUserMedia = vi.mocked(navigator.mediaDevices.getUserMedia);
+    getUserMedia.mockClear();
+    env.audioContext.resume.mockClear();
+    return {
+      ...env,
+      input,
+      onError,
+      getUserMedia,
+      setContextState(state: string) {
+        env.audioContext.state = state;
+        env.audioContext.addEventListener.mock.calls[0]?.[1]();
+      },
+      waitsForGesture: () =>
+        addGesture.mock.calls.length > removeGesture.mock.calls.length,
+      // One tap fires both events
+      async tap() {
+        gestures.dispatchEvent(new Event("touchend"));
+        gestures.dispatchEvent(new Event("click"));
+        await flush();
+      },
+    };
+  }
+
+  function flush() {
+    return new Promise(resolve => setTimeout(resolve, 0));
+  }
+
+  function failure(name: string) {
+    return new DOMException("capture failed", name);
+  }
+
+  it.each(["suspended", "interrupted"])(
+    "resumes a %s context, retrying on the next gesture until it runs",
+    async state => {
+      const env = await startInput();
+
+      env.setContextState(state);
+      expect(env.audioContext.resume).toHaveBeenCalledOnce();
+      expect(env.waitsForGesture()).toBe(true);
+
+      await env.tap();
+      expect(env.audioContext.resume).toHaveBeenCalledTimes(3);
+      expect(env.getUserMedia).not.toHaveBeenCalled();
+
+      env.setContextState("running");
+      expect(env.waitsForGesture()).toBe(false);
+      await env.input.close();
+    }
+  );
+
+  it("reopens a muted microphone once per tap, after the context resumes", async () => {
+    const env = await startInput();
+    const resumed = deferred<void>();
+    env.audioContext.resume.mockReturnValue(resumed.promise);
+    env.getUserMedia.mockResolvedValue(streamFor("mic-1").stream);
+
+    env.track.setMuted(true);
+    env.setContextState("interrupted");
+    await env.tap();
+    expect(env.getUserMedia).not.toHaveBeenCalled();
+
+    env.setContextState("running");
+    resumed.resolve();
+    await flush();
+
+    expect(env.getUserMedia).toHaveBeenCalledExactlyOnceWith({
+      audio: expect.objectContaining({ deviceId: { exact: "mic-1" } }),
+    });
+    expect(env.track.stop).toHaveBeenCalledOnce();
+    expect(env.onError).not.toHaveBeenCalled();
+    expect(env.waitsForGesture()).toBe(false);
+    await env.input.close();
+  });
+
+  it("leaves the microphone alone when the interruption ends with unmute", async () => {
+    const env = await startInput();
+
+    env.track.setMuted(true);
+    expect(env.waitsForGesture()).toBe(true);
+    env.track.setMuted(false);
+    expect(env.waitsForGesture()).toBe(false);
+
+    await env.tap();
+    expect(env.getUserMedia).not.toHaveBeenCalled();
+    await env.input.close();
+  });
+
+  it("keeps waiting for a gesture when the new track arrives muted", async () => {
+    const env = await startInput();
+    const muted = streamFor("mic-1");
+    muted.track.muted = true;
+    env.getUserMedia
+      .mockResolvedValueOnce(muted.stream)
+      .mockResolvedValueOnce(streamFor("mic-1").stream);
+
+    env.track.end();
+    await flush();
+    expect(env.getUserMedia).toHaveBeenCalledOnce();
+    expect(env.waitsForGesture()).toBe(true);
+
+    await env.tap();
+    expect(env.getUserMedia).toHaveBeenCalledTimes(2);
+    expect(env.waitsForGesture()).toBe(false);
+    await env.input.close();
+  });
+
+  it("reports one failure per outage, and again when the error name changes", async () => {
+    const env = await startInput();
+    env.getUserMedia.mockRejectedValue(failure("NotReadableError"));
+
+    env.track.end();
+    await flush();
+    await env.tap();
+    await env.tap();
+    expect(env.onError).toHaveBeenCalledExactlyOnceWith(
+      "Failed to recover input device:",
+      expect.objectContaining({ name: "NotReadableError" })
+    );
+
+    env.getUserMedia.mockRejectedValue(failure("NotAllowedError"));
+    await env.tap();
+    expect(env.onError).toHaveBeenCalledTimes(2);
+
+    const next = streamFor("mic-1");
+    env.getUserMedia.mockResolvedValueOnce(next.stream);
+    await env.tap();
+    expect(env.waitsForGesture()).toBe(false);
+
+    next.track.setMuted(true);
+    await env.tap();
+    expect(env.onError).toHaveBeenCalledTimes(3);
+    await env.input.close();
+  });
+
+  it("does not interfere with a switch the app started", async () => {
+    const env = await startInput();
+    const gate = deferred<MediaStream>();
+    env.getUserMedia.mockReturnValue(gate.promise);
+
+    env.track.setMuted(true);
+    const switching = env.input.setDevice({ inputDeviceId: "headset" });
+    await env.tap();
+    env.track.end();
+    await flush();
+    expect(env.getUserMedia).toHaveBeenCalledOnce();
+
+    gate.resolve(streamFor("headset").stream);
+    await switching;
+    expect(env.onError).not.toHaveBeenCalled();
+    expect(env.waitsForGesture()).toBe(false);
+    await env.input.close();
+  });
+
+  it("rejects an app switch during a reset without calling onError", async () => {
+    const env = await startInput();
+    const gate = deferred<MediaStream>();
+    env.getUserMedia.mockReturnValue(gate.promise);
+
+    env.track.end();
+    await expect(
+      env.input.setDevice({ inputDeviceId: "headset" })
+    ).rejects.toThrow("Input device is already being set");
+    await env.tap();
+    expect(env.getUserMedia).toHaveBeenCalledOnce();
+    expect(env.onError).not.toHaveBeenCalled();
+
+    gate.resolve(streamFor("mic-1").stream);
+    await flush();
+    await env.input.close();
+  });
+
+  it("reports every failed switch the app started", async () => {
+    const env = await startInput();
+    env.getUserMedia.mockRejectedValue(failure("NotReadableError"));
+
+    await expect(env.input.setDevice()).rejects.toThrow("capture failed");
+    await expect(env.input.setDevice()).rejects.toThrow("capture failed");
+    expect(env.onError.mock.calls.map(([message]) => message)).toEqual([
+      "Failed to switch input device:",
+      "Failed to switch input device:",
+    ]);
+    await env.input.close();
+  });
+
+  it("reports a failed reset after a permission change once", async () => {
+    const env = await startInput();
+    env.getUserMedia.mockRejectedValue(failure("NotReadableError"));
+
+    env.permissions.addEventListener.mock.calls[0]?.[1]();
+    await flush();
+    expect(env.onError).toHaveBeenCalledExactlyOnceWith(
+      "Failed to reset input device after permission change:",
+      expect.objectContaining({ name: "NotReadableError" })
+    );
+    await env.input.close();
+  });
+
+  it("does not reopen the microphone while permission is denied", async () => {
+    const env = await startInput();
+    env.permissions.state = "denied";
+
+    env.track.end();
+    await env.tap();
+    expect(env.getUserMedia).not.toHaveBeenCalled();
+    expect(env.onError).not.toHaveBeenCalled();
+    await env.input.close();
+  });
+
+  it("does not open the microphone when closed while the context resumes", async () => {
+    const env = await startInput();
+    const resumed = deferred<void>();
+    env.audioContext.resume.mockReturnValue(resumed.promise);
+
+    env.track.setMuted(true);
+    env.setContextState("interrupted");
+    await env.tap();
+    await env.input.close();
+    resumed.resolve();
+    env.track.end();
+    await env.tap();
+
+    expect(env.waitsForGesture()).toBe(false);
+    expect(env.audioContext.removeEventListener.mock.calls).toEqual(
+      env.audioContext.addEventListener.mock.calls
+    );
+    expect(env.getUserMedia).not.toHaveBeenCalled();
   });
 });

@@ -27,6 +27,9 @@ const defaultConstraints = {
   channelCount: { ideal: 1 },
 };
 
+// iOS only lets a stalled context resume during a user gesture
+const RECOVERY_EVENTS = ["touchend", "click", "keydown"] as const;
+
 export type MediaDeviceInputConfig = FormatConfig &
   InputConfig &
   AudioWorkletConfig;
@@ -164,6 +167,9 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
       analyser,
       context.sampleRate
     );
+    this.context.addEventListener("statechange", this.handleStateChange);
+    this.watchTrack();
+    this.handleStateChange();
   }
 
   public getAnalyser(): AnalyserNode {
@@ -195,7 +201,99 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
     this.worklet.port.removeEventListener("message", listener);
   }
 
+  private recoverOnGesture = false;
+  private reportedFailure: string | null = null;
+
+  private isTrackLost(): boolean {
+    const [track] = this.inputStream.getAudioTracks();
+    return track?.muted || track?.readyState === "ended";
+  }
+
+  private watchTrack() {
+    const [track] = this.inputStream.getAudioTracks();
+    track?.addEventListener("mute", this.handleTrackMute);
+    track?.addEventListener("unmute", this.updateRecovery);
+    track?.addEventListener("ended", this.handleTrackEnded);
+  }
+
+  private unwatchTrack() {
+    const [track] = this.inputStream.getAudioTracks();
+    track?.removeEventListener("mute", this.handleTrackMute);
+    track?.removeEventListener("unmute", this.updateRecovery);
+    track?.removeEventListener("ended", this.handleTrackEnded);
+  }
+
+  private readonly handleStateChange = () => {
+    if (this.context.state !== "running" && this.context.state !== "closed") {
+      void this.context.resume().catch(() => {});
+    }
+    this.updateRecovery();
+  };
+
+  private readonly handleTrackMute = () => {
+    this.reportedFailure = null;
+    this.updateRecovery();
+  };
+
+  private readonly handleTrackEnded = () => {
+    this.reportedFailure = null;
+    this.updateRecovery();
+    void this.recover();
+  };
+
+  private readonly updateRecovery = () => {
+    const trackLost = this.isTrackLost();
+    if (!trackLost) {
+      this.reportedFailure = null;
+    }
+    this.setRecoverOnGesture(
+      this.context.state !== "closed" &&
+        (trackLost || this.context.state !== "running")
+    );
+  };
+
+  private setRecoverOnGesture(enabled: boolean) {
+    if (enabled === this.recoverOnGesture) {
+      return;
+    }
+    this.recoverOnGesture = enabled;
+    for (const event of RECOVERY_EVENTS) {
+      if (enabled) {
+        document.addEventListener(event, this.recover, true);
+      } else {
+        document.removeEventListener(event, this.recover, true);
+      }
+    }
+  }
+
+  private readonly recover = async () => {
+    if (this.context.state !== "running") {
+      await this.context.resume().catch(() => {});
+    }
+
+    // One tap fires touchend and click, so check after the await, right before the swap.
+    if (
+      this.closed ||
+      this.settingInput ||
+      this.permissions.state === "denied" ||
+      !this.isTrackLost()
+    ) {
+      return;
+    }
+
+    try {
+      await this.resetDevice();
+    } catch (error) {
+      const { name } = error as Error;
+      if (!this.closed && name !== this.reportedFailure) {
+        this.reportedFailure = name;
+        this.onError("Failed to recover input device:", error);
+      }
+    }
+  };
+
   private forgetInputStreamAndSource() {
+    this.unwatchTrack();
     for (const track of this.inputStream.getTracks()) {
       track.stop();
     }
@@ -205,6 +303,8 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
   private closed = false;
   public async close() {
     this.closed = true;
+    this.context.removeEventListener("statechange", this.handleStateChange);
+    this.setRecoverOnGesture(false);
     this.forgetInputStreamAndSource();
     this.permissions.removeEventListener(
       "change",
@@ -227,10 +327,26 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
   public async setDevice(
     config?: Partial<FormatConfig> & InputDeviceConfig
   ): Promise<void> {
-    // Reject before try so this call cannot clear another switch's guard.
+    // Reject before try so an overlapping call does not reach onError.
+    this.assertNotSettingInput();
+
+    try {
+      await this.swapDevice(config);
+    } catch (error) {
+      this.onError("Failed to switch input device:", error);
+      throw error;
+    }
+  }
+
+  private assertNotSettingInput() {
     if (this.settingInput) {
       throw new Error("Input device is already being set");
     }
+  }
+
+  private async swapDevice(config?: InputDeviceConfig): Promise<void> {
+    // Reject before try so this call cannot clear another switch's guard.
+    this.assertNotSettingInput();
     this.settingInput = true;
 
     try {
@@ -278,12 +394,19 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
 
       // Reconnect the audio graph
       this.mediaStreamSource.connect(this.analyser);
-    } catch (error) {
-      this.onError("Failed to switch input device:", error);
-      throw error;
+
+      // A new track can arrive already muted, and then no mute event fires.
+      this.watchTrack();
+      this.updateRecovery();
     } finally {
       this.settingInput = false;
     }
+  }
+
+  private resetDevice(): Promise<void> {
+    const [track] = this.inputStream.getAudioTracks();
+    const { deviceId } = track?.getSettings() ?? {};
+    return this.swapDevice({ inputDeviceId: deviceId });
   }
 
   private handlePermissionsChange = () => {
@@ -292,9 +415,7 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
       // TODO: Tell the user to grant permission in some other way
     } else if (!this.settingInput) {
       // Let's try to reset the input device, but only if we're not already in the process of setting it
-      const [track] = this.inputStream.getAudioTracks();
-      const { deviceId } = track?.getSettings() ?? {};
-      this.setDevice({ inputDeviceId: deviceId }).catch(error => {
+      this.resetDevice().catch(error => {
         this.onError(
           "Failed to reset input device after permission change:",
           error
