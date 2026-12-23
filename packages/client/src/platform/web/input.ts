@@ -285,9 +285,14 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
     }
   }
 
-  private readonly recover = async () => {
+  private readonly recover = async (event?: Event) => {
     if (this.context.state !== "running") {
       await this.context.resume().catch(() => {});
+    }
+
+    // Reopening the mic can show a permission prompt, so typing must not do it.
+    if (event?.type === "keydown") {
+      return;
     }
 
     // One tap fires touchend and click, so check after the await, right before the swap.
@@ -346,6 +351,11 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
   public async setDevice(
     config?: Partial<FormatConfig> & InputDeviceConfig
   ): Promise<void> {
+    if (this.pendingReset) {
+      await this.pendingReset.catch(() => {});
+      if (this.closed) return;
+    }
+
     // Reject before try so an overlapping call does not reach onError.
     this.assertNotSettingInput();
 
@@ -422,10 +432,27 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
     }
   }
 
+  private pendingReset: Promise<void> | null = null;
+
   private resetDevice(): Promise<void> {
+    this.pendingReset = this.reopenLostDevice().finally(() => {
+      this.pendingReset = null;
+    });
+    return this.pendingReset;
+  }
+
+  private async reopenLostDevice(): Promise<void> {
     const [track] = this.inputStream.getAudioTracks();
     const { deviceId } = track?.getSettings() ?? {};
-    return this.swapDevice({ inputDeviceId: deviceId });
+    try {
+      await this.swapDevice({ inputDeviceId: deviceId });
+    } catch (error) {
+      const unplugged = (error as Error).name === "OverconstrainedError";
+      if (!unplugged || this.closed) {
+        throw error;
+      }
+      await this.swapDevice();
+    }
   }
 
   private handlePermissionsChange = () => {

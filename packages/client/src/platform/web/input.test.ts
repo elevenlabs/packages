@@ -370,6 +370,10 @@ describe("MediaDeviceInput recovery", () => {
       },
       waitsForGesture: () =>
         addGesture.mock.calls.length > removeGesture.mock.calls.length,
+      async pressKey() {
+        gestures.dispatchEvent(new Event("keydown"));
+        await flush();
+      },
       // One tap fires both events
       async tap() {
         gestures.dispatchEvent(new Event("touchend"));
@@ -568,22 +572,158 @@ describe("MediaDeviceInput recovery", () => {
     await env.input.close();
   });
 
-  it("rejects an app switch during a reset without calling onError", async () => {
+  it.each(["mute", "end"])(
+    "leaves the microphone alone on key presses after a track %s, but not on a tap",
+    async loss => {
+      const env = await startInput();
+      env.getUserMedia.mockImplementation(async () => {
+        const { stream, track } = streamFor("mic-1");
+        track.muted = true;
+        return stream;
+      });
+
+      if (loss === "mute") {
+        env.track.setMuted(true);
+      } else {
+        env.track.end();
+      }
+      await flush();
+      env.getUserMedia.mockClear();
+
+      await env.pressKey();
+      await env.pressKey();
+      expect(env.getUserMedia).not.toHaveBeenCalled();
+      expect(env.waitsForGesture()).toBe(true);
+
+      await env.tap();
+      expect(env.getUserMedia).toHaveBeenCalledOnce();
+      await env.input.close();
+    }
+  );
+
+  it("resumes the context on a key press", async () => {
+    const env = await startInput();
+
+    env.setContextState("interrupted");
+    env.audioContext.resume.mockClear();
+    await env.pressKey();
+    expect(env.audioContext.resume).toHaveBeenCalledOnce();
+    await env.input.close();
+  });
+
+  it.each(["resolves", "rejects"])(
+    "runs an app switch after a pending reset %s",
+    async outcome => {
+      const env = await startInput();
+      const gate = deferred<MediaStream>();
+      const reopened = streamFor("mic-1");
+      const headset = streamFor("headset");
+      env.getUserMedia
+        .mockReturnValueOnce(gate.promise)
+        .mockResolvedValueOnce(headset.stream);
+
+      env.track.end();
+      const switching = env.input.setDevice({ inputDeviceId: "headset" });
+      await env.tap();
+      expect(env.getUserMedia).toHaveBeenCalledOnce();
+
+      gate.resolve(
+        outcome === "resolves"
+          ? reopened.stream
+          : Promise.reject(failure("NotReadableError"))
+      );
+      await switching;
+
+      expect(env.getUserMedia).toHaveBeenCalledTimes(2);
+      expect(env.audioContext.createMediaStreamSource).toHaveBeenLastCalledWith(
+        headset.stream
+      );
+      expect(headset.track.stop).not.toHaveBeenCalled();
+      expect(reopened.track.stop).toHaveBeenCalledTimes(
+        outcome === "resolves" ? 1 : 0
+      );
+      expect(env.waitsForGesture()).toBe(false);
+      await env.input.close();
+    }
+  );
+
+  it("lets one of two app switches through after a pending reset", async () => {
+    const env = await startInput();
+    const gate = deferred<MediaStream>();
+    env.getUserMedia
+      .mockReturnValueOnce(gate.promise)
+      .mockResolvedValueOnce(streamFor("headset").stream);
+
+    env.track.end();
+    const first = env.input.setDevice({ inputDeviceId: "headset" });
+    const second = env.input.setDevice({ inputDeviceId: "laptop" });
+    gate.resolve(streamFor("mic-1").stream);
+
+    await expect(second).rejects.toThrow("Input device is already being set");
+    await first;
+    expect(env.getUserMedia).toHaveBeenCalledTimes(2);
+    expect(env.onError).not.toHaveBeenCalled();
+    await env.input.close();
+  });
+
+  it("drops an app switch waiting for a reset when closed", async () => {
     const env = await startInput();
     const gate = deferred<MediaStream>();
     env.getUserMedia.mockReturnValue(gate.promise);
 
     env.track.end();
+    const switching = env.input.setDevice({ inputDeviceId: "headset" });
+    await env.input.close();
+    gate.resolve(streamFor("mic-1").stream);
+    await switching;
+    expect(env.getUserMedia).toHaveBeenCalledOnce();
+  });
+
+  function unplugged(env: Awaited<ReturnType<typeof startInput>>) {
+    env.getUserMedia.mockImplementation(async constraints => {
+      const { deviceId } = constraints!.audio as MediaTrackConstraints;
+      if (deviceId) throw failure("OverconstrainedError");
+      return streamFor("built-in").stream;
+    });
+  }
+
+  it("falls back to the default microphone when the lost one is unplugged", async () => {
+    const env = await startInput();
+    unplugged(env);
+
+    env.track.end();
+    await flush();
+    expect(env.getUserMedia).toHaveBeenCalledTimes(2);
+    expect(env.audioContext.createMediaStreamSource).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: "built-in" })
+    );
+    expect(env.onError).not.toHaveBeenCalled();
+    expect(env.waitsForGesture()).toBe(false);
+    await env.input.close();
+  });
+
+  it("does not fall back when an app asks for a missing microphone", async () => {
+    const env = await startInput();
+    unplugged(env);
+
     await expect(
       env.input.setDevice({ inputDeviceId: "headset" })
-    ).rejects.toThrow("Input device is already being set");
-    await env.tap();
+    ).rejects.toThrow("capture failed");
+    expect(env.getUserMedia).toHaveBeenCalledOnce();
+    await env.input.close();
+  });
+
+  it("does not fall back once closed", async () => {
+    const env = await startInput();
+    const gate = deferred<MediaStream>();
+    env.getUserMedia.mockReturnValue(gate.promise);
+
+    env.track.end();
+    await env.input.close();
+    gate.resolve(Promise.reject(failure("OverconstrainedError")));
+    await flush();
     expect(env.getUserMedia).toHaveBeenCalledOnce();
     expect(env.onError).not.toHaveBeenCalled();
-
-    gate.resolve(streamFor("mic-1").stream);
-    await flush();
-    await env.input.close();
   });
 
   it("reports every failed switch the app started", async () => {
