@@ -68,6 +68,17 @@ export { SessionConnectionError } from "./utils/errors.js";
 export { stripAudioTags, splitAudioTags } from "./utils/audioTags.js";
 export type { AudioTagPart } from "./utils/audioTags.js";
 export type { Location } from "./utils/location.js";
+export type {
+  DeviceIdConstraint,
+  DeviceIdConstraintParameters,
+  BlobLike,
+  ResponseLike,
+  AbortSignalLike,
+  CloseEventLike,
+  WebSocketLike,
+  MediaStreamTrackLike,
+  AnalyserNodeLike,
+} from "./platformTypes.js";
 export { VoiceConversation } from "./VoiceConversation.js";
 export { TextConversation } from "./TextConversation.js";
 
