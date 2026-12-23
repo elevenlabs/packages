@@ -45,6 +45,13 @@ export function ConversationInputProvider({
   const isMuted = isControlled ? controlledIsMuted : uncontrolledIsMuted;
 
   useRegisterCallbacks({
+    onStatusChange({ status }) {
+      // A new session starts with an unmuted microphone. If it replaced a
+      // session that was still ending, that session's onDisconnect is dropped.
+      if (status === "connecting" && !isControlled) {
+        setUncontrolledIsMuted(false);
+      }
+    },
     onDisconnect() {
       if (!isControlled) {
         setUncontrolledIsMuted(false);

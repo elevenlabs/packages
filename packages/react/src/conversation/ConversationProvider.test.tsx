@@ -13,6 +13,7 @@ import {
   useRawConversation,
   type ConversationContextValue,
 } from "./ConversationContext.js";
+import { useConversation } from "./useConversation.js";
 
 /** Test helper — accesses the full context value (conversation + lifecycle methods). */
 function useTestContext(): ConversationContextValue {
@@ -570,6 +571,95 @@ describe("ConversationProvider", () => {
     });
     expect(userOnDisconnect).not.toHaveBeenCalled();
     expect(result.current.conversation).toBe(mockConversationB);
+  });
+
+  describe("restarting while the previous session is still ending", () => {
+    /** Starts a session, mutes it, and leaves the agent speaking. */
+    async function setupMutedSession(props: Record<string, unknown> = {}) {
+      const first = createMockConversation("conv-a");
+      const second = createMockConversation("conv-b");
+      vi.mocked(Conversation.startSession)
+        .mockImplementationOnce(async options => {
+          driveConnectedSessionLifecycle(
+            options as MockStartSessionOptions,
+            first
+          );
+          return first;
+        })
+        .mockImplementationOnce(async options => {
+          options.onStatusChange?.({ status: "connecting" });
+          driveConnectedSessionLifecycle(
+            options as MockStartSessionOptions,
+            second
+          );
+          return second;
+        });
+
+      const { result } = renderHook(() => useConversation(), {
+        wrapper: createWrapper(props),
+      });
+      await act(async () => {
+        result.current.startSession();
+      });
+
+      const [[firstOptions]] = vi.mocked(Conversation.startSession).mock.calls;
+      act(() => {
+        result.current.setMuted(true);
+        firstOptions.onModeChange!({ mode: "speaking" });
+      });
+
+      return { result, second, firstOptions };
+    }
+
+    it("resets the mute state and mode for the new session", async () => {
+      const { result, second } = await setupMutedSession();
+      expect(result.current.isMuted).toBe(true);
+      expect(result.current.mode).toBe("speaking");
+
+      await act(async () => {
+        result.current.endSession();
+        result.current.startSession();
+      });
+
+      // The new session's microphone starts unmuted.
+      expect(second.setMicMuted).not.toHaveBeenCalled();
+      expect(result.current.isMuted).toBe(false);
+      expect(result.current.mode).toBe("listening");
+    });
+
+    it("keeps the new session's state when the previous session finishes ending", async () => {
+      const { result, firstOptions } = await setupMutedSession();
+      await act(async () => {
+        result.current.endSession();
+        result.current.startSession();
+      });
+
+      const [, [secondOptions]] = vi.mocked(Conversation.startSession).mock
+        .calls;
+      act(() => {
+        result.current.setMuted(true);
+        secondOptions.onModeChange!({ mode: "speaking" });
+        secondOptions.onCanSendFeedbackChange!({ canSendFeedback: true });
+      });
+      act(() => {
+        firstOptions.onDisconnect!({ reason: "user" });
+      });
+
+      expect(result.current.isMuted).toBe(true);
+      expect(result.current.mode).toBe("speaking");
+      expect(result.current.canSendFeedback).toBe(true);
+    });
+
+    it("keeps a controlled mute state and applies it to the new session", async () => {
+      const { result, second } = await setupMutedSession({ isMuted: true });
+      await act(async () => {
+        result.current.endSession();
+        result.current.startSession();
+      });
+
+      expect(result.current.isMuted).toBe(true);
+      expect(second.setMicMuted).toHaveBeenCalledWith(true);
+    });
   });
 
   it("does not reconnect when textOnly prop changes while connecting", async () => {
