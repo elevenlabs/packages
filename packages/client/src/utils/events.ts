@@ -25,6 +25,7 @@ import type {
   Outgoing,
   Ping,
   InternalTentativeAgentResponse as TentativeAgentResponseInternal,
+  TentativeUserTranscriptionClientEvent,
   UserTranscript,
   VadScore,
   RichContentClientEvent,
@@ -36,6 +37,8 @@ import type {
 
 // Compatibility layer - incoming events
 export type UserTranscriptionEvent = UserTranscript;
+export type TentativeUserTranscriptionEvent =
+  TentativeUserTranscriptionClientEvent;
 export type AgentResponseEvent = AgentResponse;
 export type AgentAudioEvent = Audio;
 export type InterruptionEvent = Interruption;
@@ -72,6 +75,7 @@ export type { AudioAlignmentEvent, AudioAlignmentPlaybackEvent };
 
 export type IncomingSocketEvent =
   | UserTranscriptionEvent
+  | TentativeUserTranscriptionEvent
   | AgentResponseEvent
   | AgentResponseCorrectionEvent
   | AgentResponseMetadataEvent
