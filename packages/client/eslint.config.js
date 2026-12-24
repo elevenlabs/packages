@@ -22,7 +22,6 @@ export default defineConfig(
       // Pre-existing issues — enable incrementally
       "@typescript-eslint/no-unused-vars": "off",
       "@typescript-eslint/no-explicit-any": "off",
-      "@typescript-eslint/ban-ts-comment": "off",
       "no-empty": "off",
       "preserve-caught-error": "off",
     },
