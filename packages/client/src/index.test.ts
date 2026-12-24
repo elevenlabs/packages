@@ -1315,6 +1315,8 @@ describe("Volume Control", () => {
         removeEventListener: vi.fn(),
         resume: vi.fn(() => Promise.resolve()),
         close: vi.fn(() => Promise.resolve()),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
       };
     }) as unknown as typeof AudioContext;
 
@@ -1411,6 +1413,8 @@ describe("Volume Control", () => {
         removeEventListener: vi.fn(),
         resume: vi.fn(() => Promise.resolve()),
         close: vi.fn(() => Promise.resolve()),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
       };
     }) as unknown as typeof AudioContext;
 
@@ -1538,6 +1542,8 @@ describe("Volume Control", () => {
         removeEventListener: vi.fn(),
         resume: vi.fn(() => Promise.resolve()),
         close: vi.fn(() => Promise.resolve()),
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
       };
     }) as unknown as typeof AudioContext;
 
