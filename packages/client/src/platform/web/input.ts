@@ -228,26 +228,26 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
   private readonly handleStateChange = () => {
     if (this.context.state !== "running" && this.context.state !== "closed") {
       void this.context.resume().catch(() => {});
+      this.setRecoverOnGesture(true);
     }
     this.updateRecovery();
   };
 
   private readonly handleTrackMute = () => {
     this.reportedFailure = null;
-    this.updateRecovery();
   };
 
   private readonly handleTrackEnded = () => {
+    this.setRecoverOnGesture(true);
+
     // A reopened track that ends before any sound would otherwise retry forever.
     if (this.awaitingSound) {
-      this.updateRecovery();
       return;
     }
 
     this.awaitingSound = true;
     this.addListener(this.handleSound);
     this.reportedFailure = null;
-    this.updateRecovery();
     void this.recover();
   };
 
@@ -265,10 +265,13 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
     if (!trackLost && !this.awaitingSound) {
       this.reportedFailure = null;
     }
-    this.setRecoverOnGesture(
-      this.context.state !== "closed" &&
-        (trackLost || this.context.state !== "running")
-    );
+    // A mute alone never starts recovery, because the user may have chosen it in the browser.
+    if (
+      this.context.state === "closed" ||
+      (this.context.state === "running" && !trackLost)
+    ) {
+      this.setRecoverOnGesture(false);
+    }
   };
 
   private setRecoverOnGesture(enabled: boolean) {

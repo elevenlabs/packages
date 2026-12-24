@@ -109,6 +109,8 @@ describe("MediaDeviceInput", () => {
       track.enabled = false;
       Object.defineProperty(track, "muted", { value: true });
       track.dispatchEvent(new Event("mute"));
+      await context.suspend();
+      await vi.waitFor(() => expect(context.state).toBe("running"));
       await wait(200);
       chunks.length = 0;
       await wait(1500);

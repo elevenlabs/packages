@@ -363,6 +363,11 @@ describe("MediaDeviceInput recovery", () => {
         env.audioContext.state = state;
         env.audioContext.addEventListener.mock.calls[0]?.[1]();
       },
+      interruptTrack(track: FakeTrack) {
+        this.setContextState("interrupted");
+        track.setMuted(true);
+        this.setContextState("running");
+      },
       sendVolume(volume: number) {
         for (const [, listener] of env.port.addEventListener.mock.calls) {
           listener({ data: [new Int16Array(1), volume] });
@@ -437,13 +442,56 @@ describe("MediaDeviceInput recovery", () => {
   it("leaves the microphone alone when the interruption ends with unmute", async () => {
     const env = await startInput();
 
-    env.track.setMuted(true);
+    env.interruptTrack(env.track);
     expect(env.waitsForGesture()).toBe(true);
     env.track.setMuted(false);
     expect(env.waitsForGesture()).toBe(false);
 
     await env.tap();
     expect(env.getUserMedia).not.toHaveBeenCalled();
+    await env.input.close();
+  });
+
+  it("keeps a track muted when no interruption came with the mute", async () => {
+    const env = await startInput();
+
+    env.track.setMuted(true);
+    await env.tap();
+    expect(env.waitsForGesture()).toBe(false);
+    expect(env.getUserMedia).not.toHaveBeenCalled();
+    await env.input.close();
+  });
+
+  it("keeps a later mute after an interruption has been recovered", async () => {
+    const env = await startInput();
+    const next = streamFor("mic-1");
+    env.getUserMedia.mockResolvedValue(next.stream);
+
+    env.interruptTrack(env.track);
+    await env.tap();
+    expect(env.getUserMedia).toHaveBeenCalledOnce();
+
+    next.track.setMuted(true);
+    await env.tap();
+    expect(env.getUserMedia).toHaveBeenCalledOnce();
+    await env.input.close();
+  });
+
+  it("reopens a muted track that ends, and retries on a tap", async () => {
+    const env = await startInput();
+    env.getUserMedia
+      .mockRejectedValueOnce(failure("NotReadableError"))
+      .mockResolvedValueOnce(streamFor("mic-1").stream);
+
+    env.track.setMuted(true);
+    env.track.end();
+    await flush();
+    expect(env.getUserMedia).toHaveBeenCalledOnce();
+    expect(env.waitsForGesture()).toBe(true);
+
+    await env.tap();
+    expect(env.getUserMedia).toHaveBeenCalledTimes(2);
+    expect(env.waitsForGesture()).toBe(false);
     await env.input.close();
   });
 
@@ -488,7 +536,7 @@ describe("MediaDeviceInput recovery", () => {
     await env.tap();
     expect(env.waitsForGesture()).toBe(false);
 
-    next.track.setMuted(true);
+    env.interruptTrack(next.track);
     await env.tap();
     expect(env.onError).toHaveBeenCalledTimes(3);
     await env.input.close();
@@ -558,7 +606,7 @@ describe("MediaDeviceInput recovery", () => {
     const gate = deferred<MediaStream>();
     env.getUserMedia.mockReturnValue(gate.promise);
 
-    env.track.setMuted(true);
+    env.interruptTrack(env.track);
     const switching = env.input.setDevice({ inputDeviceId: "headset" });
     await env.tap();
     env.track.end();
@@ -583,7 +631,7 @@ describe("MediaDeviceInput recovery", () => {
       });
 
       if (loss === "mute") {
-        env.track.setMuted(true);
+        env.interruptTrack(env.track);
       } else {
         env.track.end();
       }
