@@ -12,6 +12,7 @@ import {
   type InputConfig,
   type InputEventTarget,
   type InputListener,
+  type InputMessageEvent,
 } from "../../InputController.js";
 import {
   createAnalyserVolumeProvider,
@@ -26,6 +27,9 @@ const defaultConstraints = {
   // Mono audio for better echo cancellation
   channelCount: { ideal: 1 },
 };
+
+// iOS only lets a stalled context resume during a user gesture
+const RECOVERY_EVENTS = ["touchend", "click", "keydown"] as const;
 
 export type MediaDeviceInputConfig = FormatConfig &
   InputConfig &
@@ -164,6 +168,9 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
       analyser,
       context.sampleRate
     );
+    this.context.addEventListener("statechange", this.handleStateChange);
+    this.watchTrack();
+    this.handleStateChange();
   }
 
   public getAnalyser(): AnalyserNode {
@@ -195,7 +202,125 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
     this.worklet.port.removeEventListener("message", listener);
   }
 
+  private recoverOnGesture = false;
+  private reportedFailure: string | null = null;
+  private awaitingSound = false;
+
+  private isTrackLost(): boolean {
+    const [track] = this.inputStream.getAudioTracks();
+    return track?.muted || track?.readyState === "ended";
+  }
+
+  private watchTrack() {
+    const [track] = this.inputStream.getAudioTracks();
+    track?.addEventListener("mute", this.handleTrackMute);
+    track?.addEventListener("unmute", this.updateRecovery);
+    track?.addEventListener("ended", this.handleTrackEnded);
+  }
+
+  private unwatchTrack() {
+    const [track] = this.inputStream.getAudioTracks();
+    track?.removeEventListener("mute", this.handleTrackMute);
+    track?.removeEventListener("unmute", this.updateRecovery);
+    track?.removeEventListener("ended", this.handleTrackEnded);
+  }
+
+  private readonly handleStateChange = () => {
+    if (this.context.state !== "running" && this.context.state !== "closed") {
+      void this.context.resume().catch(() => {});
+      this.setRecoverOnGesture(true);
+    }
+    this.updateRecovery();
+  };
+
+  private readonly handleTrackMute = () => {
+    this.reportedFailure = null;
+  };
+
+  private readonly handleTrackEnded = () => {
+    this.setRecoverOnGesture(true);
+
+    // A reopened track that ends before any sound would otherwise retry forever.
+    if (this.awaitingSound) {
+      return;
+    }
+
+    this.awaitingSound = true;
+    this.addListener(this.handleSound);
+    this.reportedFailure = null;
+    void this.recover();
+  };
+
+  private readonly handleSound = (event: InputMessageEvent) => {
+    const [, volume] = event.data;
+    if (volume > 0 && !this.isTrackLost()) {
+      this.awaitingSound = false;
+      this.removeListener(this.handleSound);
+      this.updateRecovery();
+    }
+  };
+
+  private readonly updateRecovery = () => {
+    const trackLost = this.isTrackLost();
+    if (!trackLost && !this.awaitingSound) {
+      this.reportedFailure = null;
+    }
+    // A mute alone never starts recovery, because the user may have chosen it in the browser.
+    if (
+      this.context.state === "closed" ||
+      (this.context.state === "running" && !trackLost)
+    ) {
+      this.setRecoverOnGesture(false);
+    }
+  };
+
+  private setRecoverOnGesture(enabled: boolean) {
+    if (enabled === this.recoverOnGesture) {
+      return;
+    }
+    this.recoverOnGesture = enabled;
+    for (const event of RECOVERY_EVENTS) {
+      if (enabled) {
+        document.addEventListener(event, this.recover, true);
+      } else {
+        document.removeEventListener(event, this.recover, true);
+      }
+    }
+  }
+
+  private readonly recover = async (event?: Event) => {
+    if (this.context.state !== "running") {
+      await this.context.resume().catch(() => {});
+    }
+
+    // Reopening the mic can show a permission prompt, so typing must not do it.
+    if (event?.type === "keydown") {
+      return;
+    }
+
+    // One tap fires touchend and click, so check after the await, right before the swap.
+    if (
+      this.closed ||
+      this.settingInput ||
+      this.permissions.state === "denied" ||
+      !this.isTrackLost()
+    ) {
+      return;
+    }
+
+    try {
+      await this.resetDevice();
+    } catch (error) {
+      const { name } = error as Error;
+      if (!this.closed && name !== this.reportedFailure) {
+        this.reportedFailure = name;
+        this.onError("Failed to recover input device:", error);
+      }
+    }
+  };
+
   private forgetInputStreamAndSource() {
+    this.unwatchTrack();
     for (const track of this.inputStream.getTracks()) {
       track.stop();
     }
@@ -205,6 +330,8 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
   private closed = false;
   public async close() {
     this.closed = true;
+    this.context.removeEventListener("statechange", this.handleStateChange);
+    this.setRecoverOnGesture(false);
     this.forgetInputStreamAndSource();
     this.permissions.removeEventListener(
       "change",
@@ -227,12 +354,34 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
   public async setDevice(
     config?: Partial<FormatConfig> & InputDeviceConfig
   ): Promise<void> {
-    try {
-      if (this.settingInput) {
-        throw new Error("Input device is already being set");
-      }
-      this.settingInput = true;
+    if (this.pendingReset) {
+      await this.pendingReset.catch(() => {});
+      if (this.closed) return;
+    }
 
+    // Reject before try so an overlapping call does not reach onError.
+    this.assertNotSettingInput();
+
+    try {
+      await this.swapDevice(config);
+    } catch (error) {
+      this.onError("Failed to switch input device:", error);
+      throw error;
+    }
+  }
+
+  private assertNotSettingInput() {
+    if (this.settingInput) {
+      throw new Error("Input device is already being set");
+    }
+  }
+
+  private async swapDevice(config?: InputDeviceConfig): Promise<void> {
+    // Reject before try so this call cannot clear another switch's guard.
+    this.assertNotSettingInput();
+    this.settingInput = true;
+
+    try {
       // Extract inputDeviceId from config
       const inputDeviceId = config?.inputDeviceId;
 
@@ -277,11 +426,35 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
 
       // Reconnect the audio graph
       this.mediaStreamSource.connect(this.analyser);
-    } catch (error) {
-      this.onError("Failed to switch input device:", error);
-      throw error;
+
+      // A new track can arrive already muted, and then no mute event fires.
+      this.watchTrack();
+      this.updateRecovery();
     } finally {
       this.settingInput = false;
+    }
+  }
+
+  private pendingReset: Promise<void> | null = null;
+
+  private resetDevice(): Promise<void> {
+    this.pendingReset = this.reopenLostDevice().finally(() => {
+      this.pendingReset = null;
+    });
+    return this.pendingReset;
+  }
+
+  private async reopenLostDevice(): Promise<void> {
+    const [track] = this.inputStream.getAudioTracks();
+    const { deviceId } = track?.getSettings() ?? {};
+    try {
+      await this.swapDevice({ inputDeviceId: deviceId });
+    } catch (error) {
+      const unplugged = (error as Error).name === "OverconstrainedError";
+      if (!unplugged || this.closed) {
+        throw error;
+      }
+      await this.swapDevice();
     }
   }
 
@@ -291,9 +464,7 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
       // TODO: Tell the user to grant permission in some other way
     } else if (!this.settingInput) {
       // Let's try to reset the input device, but only if we're not already in the process of setting it
-      const [track] = this.inputStream.getAudioTracks();
-      const { deviceId } = track?.getSettings() ?? {};
-      this.setDevice({ inputDeviceId: deviceId }).catch(error => {
+      this.resetDevice().catch(error => {
         this.onError(
           "Failed to reset input device after permission change:",
           error
