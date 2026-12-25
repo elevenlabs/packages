@@ -1524,7 +1524,12 @@ function useConversationSetup() {
 
 async function getOrCreateUserId(): Promise<string> {
   const STORAGE_KEY = "elevenlabs_convai_user_id";
-  let userId = localStorage.getItem(STORAGE_KEY);
+  let userId: string | null = null;
+  try {
+    userId = localStorage.getItem(STORAGE_KEY);
+  } catch {
+    // localStorage may be unavailable
+  }
 
   if (!userId) {
     try {
@@ -1538,7 +1543,11 @@ async function getOrCreateUserId(): Promise<string> {
       );
       userId = crypto.randomUUID();
     }
-    localStorage.setItem(STORAGE_KEY, userId);
+    try {
+      localStorage.setItem(STORAGE_KEY, userId);
+    } catch {
+      // localStorage may be unavailable
+    }
   }
   return userId;
 }
