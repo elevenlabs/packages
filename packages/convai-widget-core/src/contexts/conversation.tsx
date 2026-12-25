@@ -493,6 +493,11 @@ export function useCallButtonDisabled() {
 function useConversationSetup() {
   const conversationRef = useRef<Conversation | null>(null);
   const lockRef = useRef<Promise<Conversation> | null>(null);
+  // Bumped whenever an in-flight connect must be abandoned: the widget
+  // unmounted or the session was disconnected while still connecting. A start
+  // that resolves under a newer epoch closes the call it just opened, as
+  // nothing is left to own it.
+  const startEpochRef = useRef(0);
   const receivedFirstMessageRef = useRef(false);
   const agentResponseStateRef = useRef<AgentResponseState>(new Map());
   const legacyAgentResponseStateRef = useRef(createLegacyAgentResponseState());
@@ -518,6 +523,7 @@ function useConversationSetup() {
   // This can happen when the widget is used inside another framework.
   useEffect(() => {
     return () => {
+      startEpochRef.current++;
       conversationRef.current?.endSession();
       clearTypingTimer();
     };
@@ -637,6 +643,7 @@ function useConversationSetup() {
         resumeToken?: string,
         continuedCall?: NavigationResumeRecord | null
       ): Promise<string | undefined> => {
+        const epoch = startEpochRef.current;
         // A message typed after a disconnect continues the stored text
         // conversation instead of opening a second one. Starting a voice
         // call is a new conversation, so it never resumes.
@@ -677,6 +684,17 @@ function useConversationSetup() {
           await terms.requestTerms();
         }
 
+        // Resolved before the guards below on purpose: nothing may be awaited
+        // between checking `lockRef` and taking it in `Conversation.startSession`
+        // further down, or two starts that waited on the terms together would
+        // both pass the guard and open two calls.
+        const userId = config.peek().userId || (await getOrCreateUserId());
+
+        if (epoch !== startEpochRef.current) {
+          // Unmounted or disconnected while waiting; nothing was started.
+          return;
+        }
+
         if (conversationRef.current?.isOpen()) {
           return conversationRef.current.getId();
         }
@@ -692,9 +710,7 @@ function useConversationSetup() {
         }
 
         let processedConfig = structuredClone(config.peek());
-        if (!processedConfig.userId) {
-          processedConfig.userId = await getOrCreateUserId();
-        }
+        processedConfig.userId ||= userId;
 
         // If the user started the conversation with a text message, and the
         // agent supports it, switch to text-only mode. The stored session is
@@ -1185,7 +1201,19 @@ function useConversationSetup() {
             },
           });
 
-          conversationRef.current = await lockRef.current;
+          const connected = await lock;
+          if (epoch !== startEpochRef.current) {
+            // The widget went away while this call was connecting. Close it
+            // instead of leaving a live socket and microphone behind.
+            await connected.endSession().catch(cause => {
+              console.warn(
+                "[ConversationalAI] Could not end an abandoned call:",
+                cause
+              );
+            });
+            return;
+          }
+          conversationRef.current = connected;
           started = true;
           if (refusedBeforeStart) {
             lockRef.current = null;
@@ -1217,6 +1245,8 @@ function useConversationSetup() {
           error.value = null;
           return id;
         } catch (e) {
+          // An abandoned start has no UI left to report to, and must not retry.
+          if (epoch !== startEpochRef.current) return;
           if (refusedBeforeStart || greetingRefused(e)) {
             lockRef.current = null;
             return retry();
@@ -1379,6 +1409,9 @@ function useConversationSetup() {
       },
       /** Closes the connection but keeps a persistent session resumable. */
       disconnectSession: async () => {
+        // A connect still in flight has no conversation to close yet; flag it
+        // so it closes itself once it resolves.
+        if (lockRef.current) startEpochRef.current++;
         const conversation = conversationRef.current;
         conversationRef.current = null;
         await conversation?.endSession();
