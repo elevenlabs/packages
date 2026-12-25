@@ -47,7 +47,11 @@ export function TermsProvider({ children }: TermsProviderProps) {
         termsShown.value = false;
         const key = localizedTerms.peek().terms_key;
         if (key) {
-          localStorage.setItem(key, "true");
+          try {
+            localStorage.setItem(key, "true");
+          } catch {
+            // localStorage may be unavailable
+          }
         }
 
         termsPromises.forEach(value => value.resolve());
@@ -66,7 +70,14 @@ export function TermsProvider({ children }: TermsProviderProps) {
 
   useSignalEffect(() => {
     const key = localizedTerms.value.terms_key;
-    const termsAlreadyAccepted = key ? !!localStorage.getItem(key) : false;
+    let termsAlreadyAccepted = false;
+    if (key) {
+      try {
+        termsAlreadyAccepted = !!localStorage.getItem(key);
+      } catch {
+        // localStorage may be unavailable
+      }
+    }
     termsAcceptedState.value = termsAlreadyAccepted;
   });
 
