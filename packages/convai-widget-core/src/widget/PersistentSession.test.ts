@@ -1,6 +1,19 @@
 import { page, userEvent } from "vitest/browser";
-import { describe, it, beforeAll, afterAll, afterEach, expect } from "vitest";
-import { Worker, persistentConversationIdFor } from "../mocks/browser";
+import {
+  describe,
+  it,
+  beforeAll,
+  afterAll,
+  afterEach,
+  expect,
+  vi,
+} from "vitest";
+import { Conversation, TextConversation } from "@elevenlabs/client";
+import {
+  Worker,
+  persistentConversationIdFor,
+  resumeHandshakeDelay,
+} from "../mocks/browser";
 import { setupWebComponent } from "../mocks/web-component";
 
 const STORAGE_KEY_PREFIX = "elevenlabs_convai_persistent_session_";
@@ -96,6 +109,8 @@ describe("Persistent sessions", () => {
     }
     Reflect.deleteProperty(document, "visibilityState");
     Reflect.deleteProperty(navigator, "platform");
+    resumeHandshakeDelay.ms = 300;
+    vi.restoreAllMocks();
     await page.viewport(414, 896);
   });
 
@@ -503,6 +518,74 @@ describe("Persistent sessions", () => {
     expect(
       page.getByText("Where is my parcel?", { exact: true }).all()
     ).toHaveLength(1);
+  });
+
+  it("resumes in the foreground after the background pause abandoned a reconnect on iOS", async () => {
+    pretendIosDevice();
+    const started: Promise<Conversation>[] = [];
+    const original = Conversation.startSession.bind(Conversation);
+    vi.spyOn(Conversation, "startSession").mockImplementation(options => {
+      const pending = original(options);
+      started.push(pending);
+      return pending;
+    });
+    mountPersistentWidget();
+    await sendMessage("Where is my parcel?");
+    expect(started).toHaveLength(1);
+
+    setVisibilityState("hidden");
+    await expect
+      .element(page.getByRole("button", { name: "End chat" }), {
+        timeout: 5000,
+      })
+      .not.toBeInTheDocument();
+
+    // The reconnect outlasts the 2s background delay, so the page is still
+    // hidden when the pause abandons the connect that is in flight.
+    resumeHandshakeDelay.ms = 3500;
+    setVisibilityState("visible");
+    await expect.poll(() => started.length).toBe(2);
+    setVisibilityState("hidden");
+    await new Promise(resolve => setTimeout(resolve, 2300));
+
+    // Foregrounded while the abandoned handshake has not finished yet. The
+    // sheet is disconnected, so this must open a fresh connection.
+    resumeHandshakeDelay.ms = 300;
+    setVisibilityState("visible");
+    await expect.poll(() => started.length, { timeout: 5000 }).toBe(3);
+    const resumed = await started[2];
+    await new Promise(resolve => setTimeout(resolve, 2500));
+    expect(resumed.isOpen()).toBe(true);
+    // The abandoned call was closed once its handshake finished.
+    expect((await started[1]).isOpen()).toBe(false);
+    assertConversationNotEnded();
+  });
+
+  it("drops a message queued behind a reconnect that the background pause abandoned on iOS", async () => {
+    pretendIosDevice();
+    mountPersistentWidget();
+    await sendMessage("Where is my parcel?");
+    setVisibilityState("hidden");
+    await expect
+      .element(page.getByRole("button", { name: "End chat" }), {
+        timeout: 5000,
+      })
+      .not.toBeInTheDocument();
+
+    const send = vi.spyOn(TextConversation.prototype, "sendUserMessage");
+    resumeHandshakeDelay.ms = 3000;
+    setVisibilityState("visible");
+    await new Promise(resolve => setTimeout(resolve, 100));
+    // Typed while the resume is still connecting, then the page is hidden
+    // until the pause abandons that connect.
+    await typeMessage("Are you there?");
+    setVisibilityState("hidden");
+    await new Promise(resolve => setTimeout(resolve, 4000));
+
+    // The abandoned call was closed; the queued message must not be sent on it
+    // (or reopen the call) once its handshake finally completes.
+    expect(send).not.toHaveBeenCalled();
+    send.mockRestore();
   });
 
   it("forgets the paused conversation when a voice call starts", async () => {

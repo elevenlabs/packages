@@ -62,6 +62,9 @@ const TIME_LIMIT_EVENT = JSON.stringify({
   },
 });
 
+/** Lets a test stretch the resume handshake past the iOS background delay. */
+export const resumeHandshakeDelay = { ms: 300 };
+
 export const AGENTS = {
   basic: BASIC_CONFIG,
   text_only: {
@@ -1005,7 +1008,12 @@ export const Worker = setupWorker(
 
       if (resumedConversation || agentId === "slow_handshake") {
         // Holds the handshake long enough for a test to act while connecting.
-        await new Promise(resolve => setTimeout(resolve, 300));
+        await new Promise(resolve =>
+          setTimeout(
+            resolve,
+            resumedConversation ? resumeHandshakeDelay.ms : 300
+          )
+        );
       }
       client.send(
         JSON.stringify({

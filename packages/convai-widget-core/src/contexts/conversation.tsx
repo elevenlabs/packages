@@ -490,6 +490,14 @@ export function useCallButtonDisabled() {
   );
 }
 
+/** Rejects a connect lock whose call was closed because it was abandoned. */
+class AbandonedStart extends Error {
+  constructor() {
+    super("The call was abandoned while it was connecting");
+    this.name = "AbandonedStart";
+  }
+}
+
 function useConversationSetup() {
   const conversationRef = useRef<Conversation | null>(null);
   const lockRef = useRef<Promise<Conversation> | null>(null);
@@ -705,8 +713,14 @@ function useConversationSetup() {
           if (initialMessage) {
             value.sendUserMessage(initialMessage, initialMessageOptions);
           }
-          const conversation = await lockRef.current;
-          return conversation.getId();
+          try {
+            const conversation = await lockRef.current;
+            return conversation.getId();
+          } catch (cause) {
+            // The connect we joined was abandoned and closed; there is no call.
+            if (cause instanceof AbandonedStart) return;
+            throw cause;
+          }
         }
 
         let processedConfig = structuredClone(config.peek());
@@ -830,11 +844,15 @@ function useConversationSetup() {
               }
             },
             onModeChange: props => {
+              if (epoch !== startEpochRef.current) return;
               mode.value = props.mode;
               speechReveal.onModeChange(props.mode);
               agentThinking.onModeChange(props.mode);
             },
             onStatusChange: props => {
+              // An abandoned connect must not overwrite the status of what
+              // replaced it.
+              if (epoch !== startEpochRef.current) return;
               status.value = props.status;
             },
             onCanSendFeedbackChange: props => {
@@ -1117,6 +1135,8 @@ function useConversationSetup() {
               }
             },
             onDisconnect: details => {
+              // The close of an abandoned call is not an event of this widget.
+              if (epoch !== startEpochRef.current) return;
               // A queue timeout closes with an error; show friendly copy
               // instead of the raw close reason.
               const queueTimedOut =
@@ -1199,20 +1219,25 @@ function useConversationSetup() {
                 );
               }
             },
+          }).then(async connected => {
+            // The widget went away, or the session was disconnected, while
+            // this call was connecting. Close it instead of leaving a live
+            // socket and microphone behind, and reject the shared lock so
+            // every waiter (a queued message, a joined start) sees the call
+            // as gone rather than receiving a conversation that is closing.
+            if (epoch !== startEpochRef.current) {
+              await connected.endSession().catch(cause => {
+                console.warn(
+                  "[ConversationalAI] Could not end an abandoned call:",
+                  cause
+                );
+              });
+              throw new AbandonedStart();
+            }
+            return connected;
           });
 
           const connected = await lock;
-          if (epoch !== startEpochRef.current) {
-            // The widget went away while this call was connecting. Close it
-            // instead of leaving a live socket and microphone behind.
-            await connected.endSession().catch(cause => {
-              console.warn(
-                "[ConversationalAI] Could not end an abandoned call:",
-                cause
-              );
-            });
-            return;
-          }
           conversationRef.current = connected;
           started = true;
           if (refusedBeforeStart) {
@@ -1411,7 +1436,14 @@ function useConversationSetup() {
       disconnectSession: async () => {
         // A connect still in flight has no conversation to close yet; flag it
         // so it closes itself once it resolves.
-        if (lockRef.current) startEpochRef.current++;
+        if (lockRef.current) {
+          startEpochRef.current++;
+          // Release the lock and report disconnected right away: the abandoned
+          // connect closes itself later, and until then a foreground resume
+          // must neither join it nor see a "connecting" status and skip.
+          lockRef.current = null;
+          status.value = "disconnected";
+        }
         const conversation = conversationRef.current;
         conversationRef.current = null;
         await conversation?.endSession();
@@ -1452,7 +1484,10 @@ function useConversationSetup() {
                 100
               );
             })
-            .catch(() => {
+            .catch(cause => {
+              // Disconnected or unmounted meanwhile: the message has nowhere
+              // to go, and must not reopen the call that was just closed.
+              if (cause instanceof AbandonedStart) return;
               // startSession has already handled the failed resume by now, so
               // the message starts over like one typed after a disconnect.
               void value.startSession(null, text, options);
