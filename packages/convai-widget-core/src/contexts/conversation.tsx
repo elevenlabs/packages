@@ -490,9 +490,51 @@ export function useCallButtonDisabled() {
   );
 }
 
+/**
+ * Wraps every function in `options` so it is a no-op once `isCurrent` reports
+ * false. A call that was abandoned (the widget unmounted, or the session was
+ * disconnected while it was connecting) stays open until its handshake finishes
+ * and is closed then, and may deliver events in between. Those belong to no
+ * live conversation, so none may touch widget state: that would rewrite the
+ * transcript, overwrite the stored session token or reset the feedback state
+ * of whatever replaced it.
+ *
+ * Guarding the whole set here, rather than each callback, means a callback
+ * added later is covered too. `onConversationCreated` is the one exception: it
+ * acts on the new call itself, which is closed right after if abandoned.
+ */
+function onlyWhileCurrent<T extends object>(
+  isCurrent: () => boolean,
+  options: T
+): T {
+  const guarded: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(options)) {
+    guarded[name] =
+      typeof value === "function" && name !== "onConversationCreated"
+        ? (...args: unknown[]) => {
+            if (isCurrent()) return value(...args);
+          }
+        : value;
+  }
+  return guarded as T;
+}
+
+/** Rejects a connect lock whose call was closed because it was abandoned. */
+class AbandonedStart extends Error {
+  constructor() {
+    super("The call was abandoned while it was connecting");
+    this.name = "AbandonedStart";
+  }
+}
+
 function useConversationSetup() {
   const conversationRef = useRef<Conversation | null>(null);
   const lockRef = useRef<Promise<Conversation> | null>(null);
+  // Bumped whenever an in-flight connect must be abandoned: the widget
+  // unmounted or the session was disconnected while still connecting. A start
+  // that resolves under a newer epoch closes the call it just opened, as
+  // nothing is left to own it.
+  const startEpochRef = useRef(0);
   const receivedFirstMessageRef = useRef(false);
   const agentResponseStateRef = useRef<AgentResponseState>(new Map());
   const legacyAgentResponseStateRef = useRef(createLegacyAgentResponseState());
@@ -518,6 +560,7 @@ function useConversationSetup() {
   // This can happen when the widget is used inside another framework.
   useEffect(() => {
     return () => {
+      startEpochRef.current++;
       conversationRef.current?.endSession();
       clearTypingTimer();
     };
@@ -637,6 +680,7 @@ function useConversationSetup() {
         resumeToken?: string,
         continuedCall?: NavigationResumeRecord | null
       ): Promise<string | undefined> => {
+        const epoch = startEpochRef.current;
         // A message typed after a disconnect continues the stored text
         // conversation instead of opening a second one. Starting a voice
         // call is a new conversation, so it never resumes.
@@ -677,6 +721,17 @@ function useConversationSetup() {
           await terms.requestTerms();
         }
 
+        // Resolved before the guards below on purpose: nothing may be awaited
+        // between checking `lockRef` and taking it in `Conversation.startSession`
+        // further down, or two starts that waited on the terms together would
+        // both pass the guard and open two calls.
+        const userId = config.peek().userId || (await getOrCreateUserId());
+
+        if (epoch !== startEpochRef.current) {
+          // Unmounted or disconnected while waiting; nothing was started.
+          return;
+        }
+
         if (conversationRef.current?.isOpen()) {
           return conversationRef.current.getId();
         }
@@ -687,14 +742,18 @@ function useConversationSetup() {
           if (initialMessage) {
             value.sendUserMessage(initialMessage, initialMessageOptions);
           }
-          const conversation = await lockRef.current;
-          return conversation.getId();
+          try {
+            const conversation = await lockRef.current;
+            return conversation.getId();
+          } catch (cause) {
+            // The connect we joined was abandoned and closed; there is no call.
+            if (cause instanceof AbandonedStart) return;
+            throw cause;
+          }
         }
 
         let processedConfig = structuredClone(config.peek());
-        if (!processedConfig.userId) {
-          processedConfig.userId = await getOrCreateUserId();
-        }
+        processedConfig.userId ||= userId;
 
         // If the user started the conversation with a text message, and the
         // agent supports it, switch to text-only mode. The stored session is
@@ -806,7 +865,9 @@ function useConversationSetup() {
         voiceSessionToken = rejoinToken;
         let lock: Promise<Conversation> | null = null;
         try {
-          lockRef.current = lock = Conversation.startSession({
+          const sessionOptions: Parameters<
+            typeof Conversation.startSession
+          >[0] = {
             ...processedConfig,
             onConversationCreated: conversation => {
               if (micMuted && conversation.type === "voice") {
@@ -1183,9 +1244,32 @@ function useConversationSetup() {
                 );
               }
             },
+          };
+          lockRef.current = lock = Conversation.startSession(
+            onlyWhileCurrent(
+              () => epoch === startEpochRef.current,
+              sessionOptions
+            )
+          ).then(async connected => {
+            // The widget went away, or the session was disconnected, while
+            // this call was connecting. Close it instead of leaving a live
+            // socket and microphone behind, and reject the shared lock so
+            // every waiter (a queued message, a joined start) sees the call
+            // as gone rather than receiving a conversation that is closing.
+            if (epoch !== startEpochRef.current) {
+              await connected.endSession().catch(cause => {
+                console.warn(
+                  "[ConversationalAI] Could not end an abandoned call:",
+                  cause
+                );
+              });
+              throw new AbandonedStart();
+            }
+            return connected;
           });
 
-          conversationRef.current = await lockRef.current;
+          const connected = await lock;
+          conversationRef.current = connected;
           started = true;
           if (refusedBeforeStart) {
             lockRef.current = null;
@@ -1217,6 +1301,8 @@ function useConversationSetup() {
           error.value = null;
           return id;
         } catch (e) {
+          // An abandoned start has no UI left to report to, and must not retry.
+          if (epoch !== startEpochRef.current) return;
           if (refusedBeforeStart || greetingRefused(e)) {
             lockRef.current = null;
             return retry();
@@ -1379,6 +1465,16 @@ function useConversationSetup() {
       },
       /** Closes the connection but keeps a persistent session resumable. */
       disconnectSession: async () => {
+        // A connect still in flight has no conversation to close yet; flag it
+        // so it closes itself once it resolves.
+        if (lockRef.current) {
+          startEpochRef.current++;
+          // Release the lock and report disconnected right away: the abandoned
+          // connect closes itself later, and until then a foreground resume
+          // must neither join it nor see a "connecting" status and skip.
+          lockRef.current = null;
+          status.value = "disconnected";
+        }
         const conversation = conversationRef.current;
         conversationRef.current = null;
         await conversation?.endSession();
@@ -1419,7 +1515,10 @@ function useConversationSetup() {
                 100
               );
             })
-            .catch(() => {
+            .catch(cause => {
+              // Disconnected or unmounted meanwhile: the message has nowhere
+              // to go, and must not reopen the call that was just closed.
+              if (cause instanceof AbandonedStart) return;
               // startSession has already handled the failed resume by now, so
               // the message starts over like one typed after a disconnect.
               void value.startSession(null, text, options);
