@@ -714,6 +714,60 @@ describe("useScribe", () => {
       expect(result.current.status).not.toBe("disconnected");
     });
 
+    it.each([
+      {
+        event: RealtimeEvents.EDITED_TRANSCRIPT,
+        options: { transcriptEdit: "Use sentence case and punctuation." },
+        message: { edited_text: "Call May." },
+        expected: { editedText: "Call May." },
+      },
+      {
+        event: RealtimeEvents.REDACTED_TRANSCRIPT,
+        options: { entityRedaction: "all" },
+        message: { redacted_text: "call {NAME_0}" },
+        expected: { redactedText: "call {NAME_0}" },
+      },
+    ])(
+      "applies $event only to the current session",
+      async ({ event, options, message, expected }) => {
+        const first = createMockConnection();
+        const second = createMockConnection();
+        vi.mocked(Scribe.connect)
+          .mockReturnValueOnce(first)
+          .mockReturnValueOnce(second);
+        const { result } = renderHook(() => useScribe(SESSION));
+        const commit = {
+          message_type: "committed_transcript",
+          text: "call May",
+        };
+
+        await act(() => result.current.connect());
+        act(() => {
+          handlerFor(first, RealtimeEvents.COMMITTED_TRANSCRIPT)?.(commit);
+          result.current.disconnect();
+        });
+        const earlier = result.current.committedTranscripts[0];
+
+        await act(() => result.current.connect(options));
+        act(() => {
+          handlerFor(second, RealtimeEvents.COMMITTED_TRANSCRIPT)?.(commit);
+          handlerFor(
+            second,
+            event
+          )?.({
+            message_type: event,
+            text: commit.text,
+            ...message,
+          });
+        });
+
+        expect(result.current.committedTranscripts).toEqual([
+          earlier,
+          expect.objectContaining({ text: commit.text, ...expected }),
+        ]);
+      }
+    );
+
     it("still reports a close for the current connection after disconnect()", async () => {
       const connection = createMockConnection();
       vi.mocked(Scribe.connect).mockReturnValue(connection);

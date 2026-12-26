@@ -339,9 +339,10 @@ export function useScribe(options: ScribeHookOptions = {}): UseScribeReturn {
   const [status, setStatus] = useState<ScribeStatus>("disconnected");
   const [isMuted, setIsMuted] = useState<boolean>(false);
   const [partialTranscript, setPartialTranscript] = useState<string>("");
-  const [committedTranscripts, setCommittedTranscripts] = useState<
-    TranscriptSegment[]
-  >([]);
+  const [{ segments: committedTranscripts }, setTranscripts] = useState<{
+    segments: TranscriptSegment[];
+    sessionStart: number;
+  }>({ segments: [], sessionStart: 0 });
   const [error, setError] = useState<string | null>(null);
 
   // Cleanup on unmount. Clear the ref before close() so a StrictMode
@@ -459,6 +460,25 @@ export function useScribe(options: ScribeHookOptions = {}): UseScribeReturn {
 
         connectionRef.current = connection;
 
+        // History survives reconnects, but a text match or occurrence number
+        // only identifies a segment within the session that produced it.
+        setTranscripts(({ segments }) => ({
+          segments,
+          sessionStart: segments.length,
+        }));
+        const updateSessionTranscripts = (
+          update: (segments: TranscriptSegment[]) => TranscriptSegment[]
+        ) => {
+          setTranscripts(({ segments, sessionStart }) => ({
+            segments: sessionStart
+              ? segments
+                  .slice(0, sessionStart)
+                  .concat(update(segments.slice(sessionStart)))
+              : update(segments),
+            sessionStart,
+          }));
+        };
+
         // Transcript, error, and session events from a socket that is no
         // longer current (StrictMode aborted it, or disconnect() cleared it)
         // must not mark the replacement session connected, disconnected, or
@@ -520,7 +540,7 @@ export function useScribe(options: ScribeHookOptions = {}): UseScribeReturn {
               timestamp: Date.now(),
               isFinal: true,
             };
-            setCommittedTranscripts(prev => [...prev, segment]);
+            updateSessionTranscripts(prev => [...prev, segment]);
             setPartialTranscript("");
             onCommittedTranscript?.(message);
           })
@@ -538,7 +558,7 @@ export function useScribe(options: ScribeHookOptions = {}): UseScribeReturn {
               languageCode: message.language_code,
               words: message.words,
             };
-            setCommittedTranscripts(prev => {
+            updateSessionTranscripts(prev => {
               const sameText = prev.filter(
                 existing => existing.text === message.text
               );
@@ -566,7 +586,7 @@ export function useScribe(options: ScribeHookOptions = {}): UseScribeReturn {
             const message = data as EditedTranscriptMessage;
             // Edits run asynchronously and may arrive out of commit order, so the
             // committed segment is matched on its text.
-            setCommittedTranscripts(prev =>
+            updateSessionTranscripts(prev =>
               prev.map(segment =>
                 segment.text === message.text &&
                 segment.editedText === undefined
@@ -582,7 +602,7 @@ export function useScribe(options: ScribeHookOptions = {}): UseScribeReturn {
           RealtimeEvents.REDACTED_TRANSCRIPT,
           onCurrentConnection((data: unknown) => {
             const message = data as RedactedTranscriptMessage;
-            setCommittedTranscripts(prev => {
+            updateSessionTranscripts(prev => {
               const occurrence = prev.filter(
                 segment =>
                   segment.text === message.text &&
@@ -881,7 +901,7 @@ export function useScribe(options: ScribeHookOptions = {}): UseScribeReturn {
   }, []);
 
   const clearTranscripts = useCallback(() => {
-    setCommittedTranscripts([]);
+    setTranscripts({ segments: [], sessionStart: 0 });
     setPartialTranscript("");
   }, []);
 
