@@ -9,6 +9,8 @@ import {
   vi,
 } from "vitest";
 import { Conversation, TextConversation } from "@elevenlabs/client";
+
+type ConversationOptions = Parameters<typeof Conversation.startSession>[0];
 import {
   Worker,
   persistentConversationIdFor,
@@ -586,6 +588,123 @@ describe("Persistent sessions", () => {
     // (or reopen the call) once its handshake finally completes.
     expect(send).not.toHaveBeenCalled();
     send.mockRestore();
+  });
+
+  describe("callbacks of a reconnect the background pause abandoned on iOS", () => {
+    // Opens a reconnect, abandons it by hiding the page, then lets a
+    // replacement connect. Returns the options of every start in order.
+    async function abandonReconnectAndReplace() {
+      pretendIosDevice();
+      const options: ConversationOptions[] = [];
+      const original = Conversation.startSession.bind(Conversation);
+      vi.spyOn(Conversation, "startSession").mockImplementation(opts => {
+        options.push(opts as ConversationOptions);
+        return original(opts);
+      });
+      mountPersistentWidget();
+      await sendMessage("Where is my parcel?");
+      setVisibilityState("hidden");
+      await expect
+        .element(page.getByRole("button", { name: "End chat" }), {
+          timeout: 5000,
+        })
+        .not.toBeInTheDocument();
+
+      resumeHandshakeDelay.ms = 3500;
+      setVisibilityState("visible");
+      await expect.poll(() => options.length).toBe(2);
+      setVisibilityState("hidden");
+      await new Promise(resolve => setTimeout(resolve, 2300));
+
+      resumeHandshakeDelay.ms = 300;
+      setVisibilityState("visible");
+      await expect.poll(() => options.length, { timeout: 5000 }).toBe(3);
+      await expect
+        .poll(() => localStorage.getItem(STORAGE_KEY), { timeout: 5000 })
+        .not.toBeNull();
+      await new Promise(resolve => setTimeout(resolve, 600));
+      return options;
+    }
+
+    it("does not overwrite the replacement's session token when its handshake finishes late", async () => {
+      await abandonReconnectAndReplace();
+      const replacementToken = localStorage.getItem(STORAGE_KEY);
+      // The abandoned handshake completes about 3.5s after it opened and
+      // reports its own, older token.
+      await new Promise(resolve => setTimeout(resolve, 3000));
+      expect(localStorage.getItem(STORAGE_KEY)).toBe(replacementToken);
+    });
+
+    it("ignores every event the abandoned call delivers", async () => {
+      const options = await abandonReconnectAndReplace();
+      const abandoned = options[1];
+      const replacementToken = localStorage.getItem(STORAGE_KEY);
+
+      abandoned.onConversationMetadata?.({
+        conversation_id: "stale",
+        agent_output_audio_format: "pcm_16000",
+        user_input_audio_format: "pcm_16000",
+        persistent_session_token: "stale-token",
+      } as never);
+      abandoned.onMessage?.({
+        role: "agent",
+        message: "Stale agent reply",
+        event_id: 90,
+        response_id: "stale-response",
+      } as never);
+      abandoned.onMessage?.({
+        role: "user",
+        message: "Stale user turn",
+        event_id: 91,
+      } as never);
+      abandoned.onAgentChatResponsePart?.({
+        text: "Stale streamed text",
+        type: "start",
+        event_id: 92,
+        response_id: "stale-stream",
+      } as never);
+      abandoned.onAgentChatResponsePart?.({
+        text: "Stale streamed text",
+        type: "delta",
+        event_id: 92,
+        response_id: "stale-stream",
+      } as never);
+      abandoned.onAgentToolRequest?.({
+        tool_call_id: "stale-tool",
+        tool_name: "stale_tool_name",
+        tool_type: "client",
+        event_id: 93,
+      } as never);
+      abandoned.onConversationHistory?.({
+        rows: [
+          {
+            index: 0,
+            role: "agent",
+            message: "Stale history row",
+            timestamp_unix_secs: 1_700_000_000,
+          },
+        ],
+        truncated: false,
+      } as never);
+      await new Promise(resolve => setTimeout(resolve, 200));
+
+      expect(localStorage.getItem(STORAGE_KEY)).toBe(replacementToken);
+      for (const stale of [
+        "Stale agent reply",
+        "Stale user turn",
+        "Stale streamed text",
+        "stale_tool_name",
+        "Stale history row",
+      ]) {
+        expect(page.getByText(stale).all(), stale).toHaveLength(0);
+      }
+      expect(
+        page.getByText("Where is my parcel?", { exact: true }).all()
+      ).toHaveLength(1);
+      expect(
+        page.getByText("Hello from the agent", { exact: true }).all()
+      ).toHaveLength(1);
+    });
   });
 
   it("forgets the paused conversation when a voice call starts", async () => {

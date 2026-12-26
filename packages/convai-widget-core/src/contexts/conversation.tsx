@@ -490,6 +490,35 @@ export function useCallButtonDisabled() {
   );
 }
 
+/**
+ * Wraps every function in `options` so it is a no-op once `isCurrent` reports
+ * false. A call that was abandoned (the widget unmounted, or the session was
+ * disconnected while it was connecting) stays open until its handshake finishes
+ * and is closed then, and may deliver events in between. Those belong to no
+ * live conversation, so none may touch widget state: that would rewrite the
+ * transcript, overwrite the stored session token or reset the feedback state
+ * of whatever replaced it.
+ *
+ * Guarding the whole set here, rather than each callback, means a callback
+ * added later is covered too. `onConversationCreated` is the one exception: it
+ * acts on the new call itself, which is closed right after if abandoned.
+ */
+function onlyWhileCurrent<T extends object>(
+  isCurrent: () => boolean,
+  options: T
+): T {
+  const guarded: Record<string, unknown> = {};
+  for (const [name, value] of Object.entries(options)) {
+    guarded[name] =
+      typeof value === "function" && name !== "onConversationCreated"
+        ? (...args: unknown[]) => {
+            if (isCurrent()) return value(...args);
+          }
+        : value;
+  }
+  return guarded as T;
+}
+
 /** Rejects a connect lock whose call was closed because it was abandoned. */
 class AbandonedStart extends Error {
   constructor() {
@@ -836,7 +865,9 @@ function useConversationSetup() {
         voiceSessionToken = rejoinToken;
         let lock: Promise<Conversation> | null = null;
         try {
-          lockRef.current = lock = Conversation.startSession({
+          const sessionOptions: Parameters<
+            typeof Conversation.startSession
+          >[0] = {
             ...processedConfig,
             onConversationCreated: conversation => {
               if (micMuted && conversation.type === "voice") {
@@ -844,15 +875,11 @@ function useConversationSetup() {
               }
             },
             onModeChange: props => {
-              if (epoch !== startEpochRef.current) return;
               mode.value = props.mode;
               speechReveal.onModeChange(props.mode);
               agentThinking.onModeChange(props.mode);
             },
             onStatusChange: props => {
-              // An abandoned connect must not overwrite the status of what
-              // replaced it.
-              if (epoch !== startEpochRef.current) return;
               status.value = props.status;
             },
             onCanSendFeedbackChange: props => {
@@ -1135,8 +1162,6 @@ function useConversationSetup() {
               }
             },
             onDisconnect: details => {
-              // The close of an abandoned call is not an event of this widget.
-              if (epoch !== startEpochRef.current) return;
               // A queue timeout closes with an error; show friendly copy
               // instead of the raw close reason.
               const queueTimedOut =
@@ -1219,7 +1244,13 @@ function useConversationSetup() {
                 );
               }
             },
-          }).then(async connected => {
+          };
+          lockRef.current = lock = Conversation.startSession(
+            onlyWhileCurrent(
+              () => epoch === startEpochRef.current,
+              sessionOptions
+            )
+          ).then(async connected => {
             // The widget went away, or the session was disconnected, while
             // this call was connecting. Close it instead of leaving a live
             // socket and microphone behind, and reject the shared lock so
