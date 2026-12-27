@@ -507,21 +507,27 @@ describe("useScribe", () => {
     });
 
     async function connectWith(options: ScribeHookOptions) {
-      const connection = createMockConnection();
-      vi.mocked(Scribe.connect).mockReturnValue(connection);
       const { result } = renderHook(() => useScribe(options));
-      await act(async () => {
-        await result.current.connect({
-          token: "test-token",
-          modelId: "scribe_v2_realtime",
-          microphone: {},
+      const open = async () => {
+        const connection = createMockConnection();
+        vi.mocked(Scribe.connect).mockReturnValue(connection);
+        await act(async () => {
+          await result.current.connect({
+            token: "test-token",
+            modelId: "scribe_v2_realtime",
+            microphone: {},
+          });
         });
-      });
-      const fire = (event: RealtimeEvents, payload: object) =>
-        act(() => {
-          handlerFor(connection, event)?.(payload);
-        });
-      return { result, fire };
+        return (event: RealtimeEvents, payload: object) =>
+          act(() => {
+            handlerFor(connection, event)?.(payload);
+          });
+      };
+      const reconnect = () => {
+        act(() => result.current.disconnect());
+        return open();
+      };
+      return { result, fire: await open(), reconnect };
     }
 
     it("attaches committed_transcript_entities to the matching committed segment", async () => {
@@ -618,6 +624,70 @@ describe("useScribe", () => {
         expect.objectContaining(attached),
         expect.objectContaining({ ...attached, words: [] }),
       ]);
+    });
+
+    it("attaches results after a reconnect to the new session's segments", async () => {
+      const { result, fire, reconnect } = await connectWith({
+        entityDetection: "all",
+        entityRedaction: "all",
+        includeTimestamps: true,
+      });
+      fire(RealtimeEvents.COMMITTED_TRANSCRIPT, committed);
+      fire(RealtimeEvents.COMMITTED_TRANSCRIPT_WITH_TIMESTAMPS, timestamped);
+      const earlier = result.current.committedTranscripts;
+
+      const fireNew = await reconnect();
+      fireNew(RealtimeEvents.COMMITTED_TRANSCRIPT, committed);
+      fireNew(RealtimeEvents.COMMITTED_TRANSCRIPT_ENTITIES, detected([john]));
+      fireNew(RealtimeEvents.REDACTED_TRANSCRIPT, {
+        message_type: "redacted_transcript",
+        text,
+        redacted_text: "Call {NAME_0}",
+      });
+      fireNew(RealtimeEvents.COMMITTED_TRANSCRIPT_WITH_TIMESTAMPS, timestamped);
+
+      const attached = { entities: [john], redactedText: "Call {NAME_0}" };
+      expect(result.current.committedTranscripts).toEqual([
+        ...earlier,
+        expect.objectContaining(attached),
+        expect.objectContaining({ ...attached, words: [] }),
+      ]);
+    });
+
+    it("ignores entities from a connection that has been replaced", async () => {
+      const onCommittedTranscriptEntities = vi.fn();
+      const { result, fire, reconnect } = await connectWith({
+        entityDetection: "all",
+        onCommittedTranscriptEntities,
+      });
+      fire(RealtimeEvents.COMMITTED_TRANSCRIPT, committed);
+
+      const fireNew = await reconnect();
+      fireNew(RealtimeEvents.COMMITTED_TRANSCRIPT, committed);
+      fire(RealtimeEvents.COMMITTED_TRANSCRIPT_ENTITIES, detected([]));
+      fireNew(RealtimeEvents.COMMITTED_TRANSCRIPT_ENTITIES, detected([john]));
+
+      expect(
+        result.current.committedTranscripts.map(segment => segment.entities)
+      ).toEqual([undefined, [john]]);
+      expect(onCommittedTranscriptEntities).toHaveBeenCalledTimes(1);
+    });
+
+    it("does not attach entities of a cleared segment to a later one", async () => {
+      const { result, fire } = await connectWith({ entityDetection: "all" });
+
+      fire(RealtimeEvents.COMMITTED_TRANSCRIPT, committed);
+      act(() => result.current.clearTranscripts());
+      fire(RealtimeEvents.COMMITTED_TRANSCRIPT, committed);
+      fire(RealtimeEvents.COMMITTED_TRANSCRIPT_ENTITIES, detected([]));
+      expect(result.current.committedTranscripts[0]).not.toHaveProperty(
+        "entities"
+      );
+
+      fire(RealtimeEvents.COMMITTED_TRANSCRIPT_ENTITIES, detected([john]));
+      expect(
+        result.current.committedTranscripts.map(segment => segment.entities)
+      ).toEqual([[john]]);
     });
 
     it("adds no segment for entities without a matching transcript", async () => {

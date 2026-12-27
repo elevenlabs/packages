@@ -517,6 +517,32 @@ export function useScribe(options: ScribeHookOptions = {}): UseScribeReturn {
             handler(...args);
           };
 
+        let sessionSegments: TranscriptSegment[] = [];
+        const appendSegment = (segment: TranscriptSegment) => {
+          sessionSegments = [...sessionSegments, segment];
+          setCommittedTranscripts(prev => [...prev, segment]);
+        };
+        const attachToSession = <Key extends "redactedText" | "entities">(
+          text: string,
+          key: Key,
+          value: TranscriptSegment[Key]
+        ) => {
+          const updated = attachToCommit(sessionSegments, text, key, value);
+          const attachedIds = new Set(
+            updated
+              .filter((segment, index) => segment !== sessionSegments[index])
+              .map(segment => segment.id)
+          );
+          sessionSegments = updated;
+          setCommittedTranscripts(prev =>
+            prev.map(segment =>
+              attachedIds.has(segment.id)
+                ? { ...segment, [key]: value }
+                : segment
+            )
+          );
+        };
+
         let sessionStarted = false;
         let awaitingAudio = !!microphone;
         const setConnectedWhenReady = () => {
@@ -565,7 +591,7 @@ export function useScribe(options: ScribeHookOptions = {}): UseScribeReturn {
               timestamp: Date.now(),
               isFinal: true,
             };
-            setCommittedTranscripts(prev => [...prev, segment]);
+            appendSegment(segment);
             setPartialTranscript("");
             onCommittedTranscript?.(message);
           })
@@ -575,36 +601,28 @@ export function useScribe(options: ScribeHookOptions = {}): UseScribeReturn {
           RealtimeEvents.COMMITTED_TRANSCRIPT_WITH_TIMESTAMPS,
           onCurrentConnection((data: unknown) => {
             const message = data as CommittedTranscriptWithTimestampsMessage;
-            const segment: TranscriptSegment = {
+            const sameText = sessionSegments.filter(
+              existing => existing.text === message.text
+            );
+            const occurrence = sameText.filter(
+              existing => "words" in existing
+            ).length;
+            const committed = sameText.filter(
+              existing => !("words" in existing)
+            )[occurrence];
+            appendSegment({
               id: `${Date.now()}-${Math.random()}`,
               text: message.text,
               timestamp: Date.now(),
               isFinal: true,
               languageCode: message.language_code,
               words: message.words,
-            };
-            setCommittedTranscripts(prev => {
-              const sameText = prev.filter(
-                existing => existing.text === message.text
-              );
-              const occurrence = sameText.filter(
-                existing => "words" in existing
-              ).length;
-              const committed = sameText.filter(
-                existing => !("words" in existing)
-              )[occurrence];
-              return [
-                ...prev,
-                {
-                  ...segment,
-                  ...(committed?.redactedText !== undefined && {
-                    redactedText: committed.redactedText,
-                  }),
-                  ...(committed?.entities !== undefined && {
-                    entities: committed.entities,
-                  }),
-                },
-              ];
+              ...(committed?.redactedText !== undefined && {
+                redactedText: committed.redactedText,
+              }),
+              ...(committed?.entities !== undefined && {
+                entities: committed.entities,
+              }),
             });
             setPartialTranscript("");
             onCommittedTranscriptWithTimestamps?.(message);
@@ -633,13 +651,10 @@ export function useScribe(options: ScribeHookOptions = {}): UseScribeReturn {
           RealtimeEvents.REDACTED_TRANSCRIPT,
           onCurrentConnection((data: unknown) => {
             const message = data as RedactedTranscriptMessage;
-            setCommittedTranscripts(prev =>
-              attachToCommit(
-                prev,
-                message.text,
-                "redactedText",
-                message.redacted_text
-              )
+            attachToSession(
+              message.text,
+              "redactedText",
+              message.redacted_text
             );
             onRedactedTranscript?.(message);
           })
@@ -649,9 +664,7 @@ export function useScribe(options: ScribeHookOptions = {}): UseScribeReturn {
           RealtimeEvents.COMMITTED_TRANSCRIPT_ENTITIES,
           onCurrentConnection((data: unknown) => {
             const message = data as CommittedTranscriptEntitiesMessage;
-            setCommittedTranscripts(prev =>
-              attachToCommit(prev, message.text, "entities", message.entities)
-            );
+            attachToSession(message.text, "entities", message.entities);
             onCommittedTranscriptEntities?.(message);
           })
         );
