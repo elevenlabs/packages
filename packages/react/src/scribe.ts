@@ -6,11 +6,13 @@ import type {
   MicrophoneOptions,
   AudioFormat,
   CommitStrategy,
+  DetectedEntity,
   EntityDetectionOption,
   EntityRedactionMode,
   PartialTranscriptMessage,
   CommittedTranscriptMessage,
   CommittedTranscriptWithTimestampsMessage,
+  CommittedTranscriptEntitiesMessage,
   EditedTranscriptMessage,
   RedactedTranscriptMessage,
   DiarizedTranscriptMessage,
@@ -78,6 +80,8 @@ export interface TranscriptSegment {
   editedText?: string;
   /** Redacted transcript text (only present when entityRedaction is set and the redaction has arrived) */
   redactedText?: string;
+  /** Detected entities, empty when none were found (only present when entityDetection is set and the detection has arrived) */
+  entities?: DetectedEntity[];
 }
 
 export interface ScribeCallbacks {
@@ -101,6 +105,11 @@ export interface ScribeCallbacks {
   onRedactedTranscript?: (data: {
     text: string;
     redacted_text: string;
+  }) => void;
+  /** Called with the entities detected in a committed transcript, empty when none were found (only when entityDetection is set) */
+  onCommittedTranscriptEntities?: (data: {
+    text: string;
+    entities: DetectedEntity[];
   }) => void;
   /** Called with the words of a committed transcript and their final speakers (only when diarize is set) */
   onDiarizedTranscript?: (data: {
@@ -206,6 +215,15 @@ export interface ScribeHookOptions extends ScribeCallbacks {
   transcriptEdit?: string;
 
   /**
+   * Detect entities in committed transcripts. Accepts `"all"`, a single entity type or
+   * category, or a list of types/categories. The entities are delivered through
+   * `onCommittedTranscriptEntities` and attached to the matching committed segment as
+   * `entities`, with their text, type and character positions. Cannot be combined with
+   * `transcriptEdit`.
+   */
+  entityDetection?: EntityDetectionOption | EntityDetectionOption[];
+
+  /**
    * Redact entities from committed transcripts. Accepts `"all"`, a single entity type or
    * category, or a list of types/categories. The redacted text is delivered through
    * `onRedactedTranscript` and attached to the matching committed segment as `redactedText`.
@@ -267,6 +285,29 @@ export interface UseScribeReturn {
 
 // ============= Hook Implementation =============
 
+function attachToCommit<Key extends "redactedText" | "entities">(
+  segments: TranscriptSegment[],
+  text: string,
+  key: Key,
+  value: TranscriptSegment[Key]
+): TranscriptSegment[] {
+  const occurrence = segments.filter(
+    segment =>
+      segment.text === text &&
+      !("words" in segment) &&
+      segment[key] !== undefined
+  ).length;
+  let committed = 0;
+  let timestamped = 0;
+  return segments.map(segment => {
+    if (segment.text !== text) {
+      return segment;
+    }
+    const index = "words" in segment ? timestamped++ : committed++;
+    return index === occurrence ? { ...segment, [key]: value } : segment;
+  });
+}
+
 export function useScribe(options: ScribeHookOptions = {}): UseScribeReturn {
   const {
     // Callbacks
@@ -276,6 +317,7 @@ export function useScribe(options: ScribeHookOptions = {}): UseScribeReturn {
     onCommittedTranscriptWithTimestamps,
     onEditedTranscript,
     onRedactedTranscript,
+    onCommittedTranscriptEntities,
     onDiarizedTranscript,
     onSpeakersMerged,
     onSpeakerNames,
@@ -326,6 +368,7 @@ export function useScribe(options: ScribeHookOptions = {}): UseScribeReturn {
     diarize: defaultDiarize,
     inferSpeakerNames: defaultInferSpeakerNames,
     transcriptEdit: defaultTranscriptEdit,
+    entityDetection: defaultEntityDetection,
     entityRedaction: defaultEntityRedaction,
     entityRedactionMode: defaultEntityRedactionMode,
     filterBackgroundAudio: defaultFilterBackgroundAudio,
@@ -425,6 +468,8 @@ export function useScribe(options: ScribeHookOptions = {}): UseScribeReturn {
             runtimeOptions.inferSpeakerNames ?? defaultInferSpeakerNames,
           transcriptEdit:
             runtimeOptions.transcriptEdit ?? defaultTranscriptEdit,
+          entityDetection:
+            runtimeOptions.entityDetection ?? defaultEntityDetection,
           entityRedaction:
             runtimeOptions.entityRedaction ?? defaultEntityRedaction,
           entityRedactionMode:
@@ -471,6 +516,32 @@ export function useScribe(options: ScribeHookOptions = {}): UseScribeReturn {
             }
             handler(...args);
           };
+
+        let sessionSegments: TranscriptSegment[] = [];
+        const appendSegment = (segment: TranscriptSegment) => {
+          sessionSegments = [...sessionSegments, segment];
+          setCommittedTranscripts(prev => [...prev, segment]);
+        };
+        const attachToSession = <Key extends "redactedText" | "entities">(
+          text: string,
+          key: Key,
+          value: TranscriptSegment[Key]
+        ) => {
+          const updated = attachToCommit(sessionSegments, text, key, value);
+          const attachedIds = new Set(
+            updated
+              .filter((segment, index) => segment !== sessionSegments[index])
+              .map(segment => segment.id)
+          );
+          sessionSegments = updated;
+          setCommittedTranscripts(prev =>
+            prev.map(segment =>
+              attachedIds.has(segment.id)
+                ? { ...segment, [key]: value }
+                : segment
+            )
+          );
+        };
 
         let sessionStarted = false;
         let awaitingAudio = !!microphone;
@@ -520,7 +591,7 @@ export function useScribe(options: ScribeHookOptions = {}): UseScribeReturn {
               timestamp: Date.now(),
               isFinal: true,
             };
-            setCommittedTranscripts(prev => [...prev, segment]);
+            appendSegment(segment);
             setPartialTranscript("");
             onCommittedTranscript?.(message);
           })
@@ -530,30 +601,28 @@ export function useScribe(options: ScribeHookOptions = {}): UseScribeReturn {
           RealtimeEvents.COMMITTED_TRANSCRIPT_WITH_TIMESTAMPS,
           onCurrentConnection((data: unknown) => {
             const message = data as CommittedTranscriptWithTimestampsMessage;
-            const segment: TranscriptSegment = {
+            const sameText = sessionSegments.filter(
+              existing => existing.text === message.text
+            );
+            const occurrence = sameText.filter(
+              existing => "words" in existing
+            ).length;
+            const committed = sameText.filter(
+              existing => !("words" in existing)
+            )[occurrence];
+            appendSegment({
               id: `${Date.now()}-${Math.random()}`,
               text: message.text,
               timestamp: Date.now(),
               isFinal: true,
               languageCode: message.language_code,
               words: message.words,
-            };
-            setCommittedTranscripts(prev => {
-              const sameText = prev.filter(
-                existing => existing.text === message.text
-              );
-              const occurrence = sameText.filter(
-                existing => "words" in existing
-              ).length;
-              const committed = sameText.filter(
-                existing => !("words" in existing)
-              )[occurrence];
-              return [
-                ...prev,
-                committed?.redactedText !== undefined
-                  ? { ...segment, redactedText: committed.redactedText }
-                  : segment,
-              ];
+              ...(committed?.redactedText !== undefined && {
+                redactedText: committed.redactedText,
+              }),
+              ...(committed?.entities !== undefined && {
+                entities: committed.entities,
+              }),
             });
             setPartialTranscript("");
             onCommittedTranscriptWithTimestamps?.(message);
@@ -582,26 +651,21 @@ export function useScribe(options: ScribeHookOptions = {}): UseScribeReturn {
           RealtimeEvents.REDACTED_TRANSCRIPT,
           onCurrentConnection((data: unknown) => {
             const message = data as RedactedTranscriptMessage;
-            setCommittedTranscripts(prev => {
-              const occurrence = prev.filter(
-                segment =>
-                  segment.text === message.text &&
-                  !("words" in segment) &&
-                  segment.redactedText !== undefined
-              ).length;
-              let committed = 0;
-              let timestamped = 0;
-              return prev.map(segment => {
-                if (segment.text !== message.text) {
-                  return segment;
-                }
-                const index = "words" in segment ? timestamped++ : committed++;
-                return index === occurrence
-                  ? { ...segment, redactedText: message.redacted_text }
-                  : segment;
-              });
-            });
+            attachToSession(
+              message.text,
+              "redactedText",
+              message.redacted_text
+            );
             onRedactedTranscript?.(message);
+          })
+        );
+
+        connection.on(
+          RealtimeEvents.COMMITTED_TRANSCRIPT_ENTITIES,
+          onCurrentConnection((data: unknown) => {
+            const message = data as CommittedTranscriptEntitiesMessage;
+            attachToSession(message.text, "entities", message.entities);
+            onCommittedTranscriptEntities?.(message);
           })
         );
 
@@ -806,6 +870,7 @@ export function useScribe(options: ScribeHookOptions = {}): UseScribeReturn {
       defaultDiarize,
       defaultInferSpeakerNames,
       defaultTranscriptEdit,
+      defaultEntityDetection,
       defaultEntityRedaction,
       defaultEntityRedactionMode,
       defaultFilterBackgroundAudio,
@@ -816,6 +881,7 @@ export function useScribe(options: ScribeHookOptions = {}): UseScribeReturn {
       onCommittedTranscriptWithTimestamps,
       onEditedTranscript,
       onRedactedTranscript,
+      onCommittedTranscriptEntities,
       onDiarizedTranscript,
       onSpeakersMerged,
       onSpeakerNames,
