@@ -1349,7 +1349,9 @@ describe("Volume Control", () => {
       vi.spyOn(
         globalThis.navigator.mediaDevices,
         "getUserMedia"
-      ).mockImplementation(() => Promise.resolve(mockMediaStream as any));
+      ).mockImplementation(() =>
+        Promise.resolve(mockMediaStream as unknown as MediaStream)
+      );
     }
 
     // Mock document methods we need for audio element tests
@@ -1932,15 +1934,15 @@ describe("Wake Lock", () => {
     originalWakeLock = navigator.wakeLock;
 
     vi.spyOn(document, "addEventListener").mockImplementation(
-      (type: string, listener: any) => {
+      (type: string, listener: unknown) => {
         if (type === "visibilitychange") {
-          visibilityChangeListeners.push(listener);
+          visibilityChangeListeners.push(listener as () => void);
         }
       }
     );
 
     vi.spyOn(document, "removeEventListener").mockImplementation(
-      (type: string, listener: any) => {
+      (type: string, listener: unknown) => {
         if (type === "visibilitychange") {
           visibilityChangeListeners = visibilityChangeListeners.filter(
             l => l !== listener

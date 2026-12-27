@@ -59,7 +59,7 @@ describe("setupWebRTCSession", () => {
   });
 
   it("throws when given a plain object", () => {
-    const connection = { input: {}, output: {} } as any;
+    const connection = { input: {}, output: {} } as never;
 
     expect(() => setupWebRTCSession(connection)).toThrow(
       "setupWebRTCSession requires a WebRTCConnection"
@@ -67,11 +67,11 @@ describe("setupWebRTCSession", () => {
   });
 
   it("throws with a descriptive message when given null", () => {
-    expect(() => setupWebRTCSession(null as any)).toThrow("Received: object");
+    expect(() => setupWebRTCSession(null as never)).toThrow("Received: object");
   });
 
   it("throws with a descriptive message when given undefined", () => {
-    expect(() => setupWebRTCSession(undefined as any)).toThrow(
+    expect(() => setupWebRTCSession(undefined as never)).toThrow(
       "Received: undefined"
     );
   });

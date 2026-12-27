@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { Mock } from "vitest";
 
 // Track mock calls using a global object that can be accessed after mocking
 const mockCalls = {
@@ -77,6 +78,23 @@ import type { PongEvent } from "./events.js";
 import { enableAvatarVideo, onAvatarVideoTrack } from "../experimental.js";
 import type { Conversation } from "../index.js";
 
+type MockRoom = {
+  connect: Mock;
+  disconnect: Mock;
+  on: Mock;
+  once: Mock;
+  localParticipant: {
+    getTrackPublication: Mock;
+    publishData: Mock;
+    publishTrack: Mock;
+    setMicrophoneEnabled: Mock;
+    unpublishTrack: Mock;
+  };
+  remoteParticipants: Map<string, { identity: string }>;
+  metadata?: string;
+  state?: string;
+};
+
 describe("WebRTCConnection", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -87,7 +105,7 @@ describe("WebRTCConnection", () => {
   });
 
   it("preserves external volume provider when AudioContext is unavailable", async () => {
-    const mockRoom = new Room() as any;
+    const mockRoom = new Room() as unknown as MockRoom;
 
     // Mock track returned by getTrackPublication (the "old" mic track)
     const oldMockTrack = {
@@ -144,7 +162,7 @@ describe("WebRTCConnection", () => {
   });
 
   it("passes webRtc.iceTransportPolicy through to room.connect", async () => {
-    const mockRoom = new Room() as any;
+    const mockRoom = new Room() as unknown as MockRoom;
     (mockRoom.on as ReturnType<typeof vi.fn>).mockImplementation(
       (event: string, callback: () => void) => {
         if (event === "connected") {
@@ -186,7 +204,7 @@ describe("WebRTCConnection", () => {
     // Returns a room mock whose connect sequence resolves, so create() runs to
     // completion and we can inspect how the Room itself was constructed.
     function mockConnectingRoom() {
-      const mockRoom = new Room() as any;
+      const mockRoom = new Room() as unknown as MockRoom;
       (mockRoom.on as ReturnType<typeof vi.fn>).mockImplementation(
         (event: string, callback: () => void) => {
           if (event === "connected") {
@@ -267,7 +285,7 @@ describe("WebRTCConnection", () => {
   });
 
   it("reconnects input analyser after unmuting", async () => {
-    const mockRoom = new Room() as any;
+    const mockRoom = new Room() as unknown as MockRoom;
 
     const mockMediaStreamTrack = { id: "mic-track", kind: "audio" };
     const mockTrack = {
@@ -339,7 +357,7 @@ describe("WebRTCConnection", () => {
   });
 
   it("sets isMuted and zeros volume even when track.mute() throws", async () => {
-    const mockRoom = new Room() as any;
+    const mockRoom = new Room() as unknown as MockRoom;
 
     const mockTrack = {
       mediaStreamTrack: { id: "mic-track", kind: "audio" },
@@ -396,7 +414,7 @@ describe("WebRTCConnection", () => {
 
   describe("disconnection context", () => {
     async function createWithHandlers() {
-      const mockRoom = new Room() as any;
+      const mockRoom = new Room() as unknown as MockRoom;
       const eventHandlers = new Map<string, (...args: unknown[]) => void>();
 
       (mockRoom.on as ReturnType<typeof vi.fn>).mockImplementation(
@@ -643,7 +661,7 @@ describe("WebRTCConnection", () => {
   );
 
   it("publishes a track from the configured inputDeviceId instead of the default mic", async () => {
-    const mockRoom = new Room() as any;
+    const mockRoom = new Room() as unknown as MockRoom;
     (mockRoom.on as ReturnType<typeof vi.fn>).mockImplementation(
       (event: string, callback: () => void) => {
         if (event === "connected") {
@@ -692,7 +710,7 @@ describe("WebRTCConnection", () => {
   });
 
   it("falls back to setMicrophoneEnabled when no inputDeviceId is configured", async () => {
-    const mockRoom = new Room() as any;
+    const mockRoom = new Room() as unknown as MockRoom;
     (mockRoom.on as ReturnType<typeof vi.fn>).mockImplementation(
       (event: string, callback: () => void) => {
         if (event === "connected") {
@@ -723,7 +741,7 @@ describe("WebRTCConnection", () => {
   });
 
   it("keeps the previous mic published when setAudioInputDevice re-acquire fails", async () => {
-    const mockRoom = new Room() as any;
+    const mockRoom = new Room() as unknown as MockRoom;
 
     // Existing published mic track stays alive when the new capture fails.
     const oldMockTrack = {
@@ -771,7 +789,7 @@ describe("WebRTCConnection", () => {
   });
 
   it("recovers onto the default mic when publishing the new device fails", async () => {
-    const mockRoom = new Room() as any;
+    const mockRoom = new Room() as unknown as MockRoom;
 
     const oldMockTrack = {
       mediaStreamTrack: { id: "old-track", kind: "audio" },
@@ -842,7 +860,7 @@ describe("WebRTCConnection", () => {
   });
 
   it("keeps the new track published when the swap succeeds", async () => {
-    const mockRoom = new Room() as any;
+    const mockRoom = new Room() as unknown as MockRoom;
 
     const oldMockTrack = {
       mediaStreamTrack: { id: "old-track", kind: "audio" },
@@ -902,7 +920,7 @@ describe("WebRTCConnection", () => {
   });
 
   it("releases the mic when publishing at session start fails", async () => {
-    const mockRoom = new Room() as any;
+    const mockRoom = new Room() as unknown as MockRoom;
     (mockRoom.on as ReturnType<typeof vi.fn>).mockImplementation(
       (event: string, callback: () => void) => {
         if (event === "connected") {
@@ -942,7 +960,7 @@ describe("WebRTCConnection", () => {
   });
 
   it("releases the mic when the room disconnects while the session-start capture is pending", async () => {
-    const mockRoom = new Room() as any;
+    const mockRoom = new Room() as unknown as MockRoom;
     (mockRoom.on as ReturnType<typeof vi.fn>).mockImplementation(
       (event: string, callback: () => void) => {
         if (event === "connected") {
@@ -999,7 +1017,7 @@ describe("WebRTCConnection", () => {
   });
 
   it("publishes the new device muted when the session is muted", async () => {
-    const mockRoom = new Room() as any;
+    const mockRoom = new Room() as unknown as MockRoom;
 
     const oldMockTrack = {
       mediaStreamTrack: { id: "old-track", kind: "audio" },
@@ -1067,7 +1085,7 @@ describe("WebRTCConnection", () => {
   });
 
   it("recovers a muted session without republishing live audio", async () => {
-    const mockRoom = new Room() as any;
+    const mockRoom = new Room() as unknown as MockRoom;
 
     const oldMockTrack = {
       mediaStreamTrack: { id: "old-track", kind: "audio" },
@@ -1140,7 +1158,7 @@ describe("WebRTCConnection", () => {
   });
 
   it("reconnects the input analyser to the recovered mic", async () => {
-    const mockRoom = new Room() as any;
+    const mockRoom = new Room() as unknown as MockRoom;
 
     const oldMockTrack = {
       mediaStreamTrack: { id: "old-track", kind: "audio" },
@@ -1188,9 +1206,9 @@ describe("WebRTCConnection", () => {
 
     const analysedTracks: unknown[] = [];
     setWebRTCAudioAdapterFactory(() => {
-      const adapter = new WebAudioAdapter() as any;
+      const adapter = new WebAudioAdapter();
       const setupInputAnalysis = adapter.setupInputAnalysis.bind(adapter);
-      adapter.setupInputAnalysis = (track: unknown) => {
+      adapter.setupInputAnalysis = (track: MediaStreamTrack) => {
         analysedTracks.push(track);
         return setupInputAnalysis(track);
       };
@@ -1246,7 +1264,7 @@ describe("WebRTCConnection", () => {
 
   describe("changeInputDevice during session teardown", () => {
     async function createConnectedConnection() {
-      const mockRoom = new Room() as any;
+      const mockRoom = new Room() as unknown as MockRoom;
       const eventHandlers = new Map<string, (...args: unknown[]) => void>();
 
       (mockRoom.on as ReturnType<typeof vi.fn>).mockImplementation(
@@ -1598,11 +1616,11 @@ describe("WebRTCConnection", () => {
       workletPaths: undefined,
     },
   ])("$name", async ({ workletPaths }) => {
-    const mockRoom = new Room() as any;
-    const handlers = new Map<string, (...args: any[]) => unknown>();
+    const mockRoom = new Room() as unknown as MockRoom;
+    const handlers = new Map<string, (...args: unknown[]) => unknown>();
 
     (mockRoom.on as ReturnType<typeof vi.fn>).mockImplementation(
-      (event: string, callback: (...args: any[]) => unknown) => {
+      (event: string, callback: (...args: unknown[]) => unknown) => {
         handlers.set(event, callback);
         if (event === "connected") {
           queueMicrotask(callback as () => void);
@@ -1684,8 +1702,8 @@ describe("WebRTCConnection", () => {
       cleanup: vi.fn(),
     });
 
-    let mockRoom: any;
-    let handlers: Map<string, (...args: any[]) => any>;
+    let mockRoom: MockRoom;
+    let handlers: Map<string, (...args: unknown[]) => unknown>;
     let adapter: ReturnType<typeof createAdapter>;
     let connection: WebRTCConnection;
     let videoTracks: unknown[];
@@ -1701,13 +1719,13 @@ describe("WebRTCConnection", () => {
       adapter.setupOutputAnalysis.mock.calls.map(([track]) => track);
 
     beforeEach(async () => {
-      mockRoom = new Room() as any;
+      mockRoom = new Room() as unknown as MockRoom;
       mockRoom.metadata = JSON.stringify({
         avatar: { participant_identity: avatar.identity },
       });
       handlers = new Map();
       (mockRoom.on as ReturnType<typeof vi.fn>).mockImplementation(
-        (event: string, callback: (...args: any[]) => any) => {
+        (event: string, callback: (...args: unknown[]) => unknown) => {
           handlers.set(event, callback);
           if (event === "connected") {
             queueMicrotask(callback);
@@ -1805,10 +1823,10 @@ describe("WebRTCConnection", () => {
   });
 
   describe("conversation initiation payload", () => {
-    let mockRoom: any;
+    let mockRoom: MockRoom;
 
     beforeEach(() => {
-      mockRoom = new Room() as any;
+      mockRoom = new Room() as unknown as MockRoom;
 
       (mockRoom.once as ReturnType<typeof vi.fn>).mockImplementation(
         (event: string, callback: () => void) => {
@@ -1947,11 +1965,11 @@ describe("WebRTCConnection", () => {
 
   describe("waiting for the agent to join", () => {
     type Handler = (...args: unknown[]) => void;
-    let mockRoom: any;
+    let mockRoom: MockRoom;
     let handlers: Map<string, Handler>;
 
     beforeEach(() => {
-      mockRoom = new Room() as any;
+      mockRoom = new Room() as unknown as MockRoom;
       handlers = new Map();
       mockRoom.remoteParticipants.clear();
       mockRoom.on.mockImplementation((event: string, callback: Handler) => {
@@ -2031,8 +2049,13 @@ describe("WebRTCConnection", () => {
       const track = { mediaStreamTrack: { id: "mic", kind: "audio" } };
       mockRoom.localParticipant.getTrackPublication.mockReturnValue({ track });
       const spy = vi
-        .spyOn(WebRTCConnection.prototype as any, "setupInputAnalyser")
-        .mockImplementation(function (this: any) {
+        .spyOn(
+          WebRTCConnection.prototype as unknown as {
+            setupInputAnalyser: () => void;
+          },
+          "setupInputAnalyser"
+        )
+        .mockImplementation(function (this: { audioAdapter: unknown }) {
           this.audioAdapter = { cleanup };
         });
       vi.useFakeTimers();

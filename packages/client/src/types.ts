@@ -148,6 +148,7 @@ export type MCPToolApprovalConfig = {
 export type Callbacks = {
   onConnect?: (props: { conversationId: string }) => void;
   onDisconnect?: (details: DisconnectionDetails) => void;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- public type, narrowing it breaks consumers
   onError?: (message: string, context?: any) => void;
   onMessage?: (props: MessagePayload) => void;
   onAudio?: (base64Audio: string) => void;
@@ -250,14 +251,17 @@ export type Callbacks = {
     props: ContextUsageClientEvent["context_usage_event"]
   ) => void;
   // internal debug events, not to be used
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- public type, narrowing it breaks consumers
   onDebug?: (props: any) => void;
   /**
    * Called for every incoming event received from the server.
    */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- public type, narrowing it breaks consumers
   onIncomingEvent?: (props: any) => void;
   /**
    * Called for every outgoing event sent to the server.
    */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- public type, narrowing it breaks consumers
   onOutgoingEvent?: (props: any) => void;
 };
 
