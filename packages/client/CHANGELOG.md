@@ -1,5 +1,11 @@
 # @elevenlabs/client
 
+## 1.45.0
+
+### Minor Changes
+
+- 9a30763: Add the `ca-residency` and `au-residency` server locations for the Canada and Australia data residency environments. `serverLocation` in `@elevenlabs/react` and the widget's `server-location` attribute now accept them. Before this change the values fell back to `us`.
+
 ## 1.44.1
 
 ### Patch Changes
