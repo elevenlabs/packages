@@ -2161,6 +2161,175 @@ describe("Wake Lock", () => {
     server.close();
   });
 
+  async function startWakeLockSession(
+    name: string,
+    options: { useWakeLock?: boolean } = {}
+  ) {
+    const signedUrl = `wss://api.elevenlabs.io/voice/${name}`;
+    const server = new Server(signedUrl);
+    server.on("connection", socket => {
+      socket.send(
+        JSON.stringify({
+          type: "conversation_initiation_metadata",
+          conversation_initiation_metadata_event: {
+            conversation_id: "TEST_CONVERSATION_ID",
+            agent_output_audio_format: "pcm_16000",
+          },
+        })
+      );
+    });
+
+    const conversation = await Conversation.startSession({
+      signedUrl,
+      connectionDelay: { default: 0 },
+      textOnly: false,
+      ...options,
+    });
+    return { conversation, server };
+  }
+
+  const returnToPage = () => {
+    Object.defineProperty(document, "visibilityState", {
+      value: "visible",
+      configurable: true,
+    });
+    visibilityChangeListeners.forEach(listener => listener());
+  };
+
+  const createPendingWakeLock = () => {
+    let resolve!: (sentinel: WakeLockSentinel) => void;
+    let reject!: (error: Error) => void;
+    const promise = new Promise<WakeLockSentinel>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  };
+
+  const refuseWakeLock = () =>
+    Promise.reject(new DOMException("page is hidden", "NotAllowedError"));
+
+  it("requests the wake lock again on the next return after a refused one", async () => {
+    const mockWakeLock = setupMockWakeLock(refuseWakeLock);
+    vi.mocked(mockWakeLock.request).mockResolvedValueOnce(
+      mockWakeLockSentinel(true)
+    );
+    const { conversation, server } = await startWakeLockSession(
+      "wakelock-refused-return"
+    );
+
+    returnToPage();
+    await sleep(0);
+    expect(mockWakeLock.request).toHaveBeenCalledTimes(2);
+
+    const mockSentinel = mockWakeLockSentinel();
+    vi.mocked(mockWakeLock.request).mockResolvedValue(mockSentinel);
+    returnToPage();
+    await sleep(0);
+    returnToPage();
+    await sleep(0);
+    expect(mockWakeLock.request).toHaveBeenCalledTimes(3);
+
+    await conversation.endSession();
+    expect(mockSentinel.release).toHaveBeenCalledTimes(1);
+    server.close();
+  });
+
+  it("requests the wake lock on return when the first request was refused", async () => {
+    const mockSentinel = mockWakeLockSentinel();
+    const mockWakeLock = setupMockWakeLock(() => Promise.resolve(mockSentinel));
+    vi.mocked(mockWakeLock.request).mockImplementationOnce(refuseWakeLock);
+    const { conversation, server } = await startWakeLockSession(
+      "wakelock-refused-first"
+    );
+
+    returnToPage();
+    await sleep(0);
+    expect(mockWakeLock.request).toHaveBeenCalledTimes(2);
+
+    await conversation.endSession();
+    expect(mockSentinel.release).toHaveBeenCalledTimes(1);
+    expect(visibilityChangeListeners).toHaveLength(0);
+    server.close();
+  });
+
+  it.each([
+    { outcome: "granted", requests: 2 },
+    { outcome: "refused", requests: 3 },
+  ])(
+    "holds one wake lock when the page is shown again before a request is $outcome",
+    async ({ outcome, requests }) => {
+      const pending = createPendingWakeLock();
+      const mockSentinel = mockWakeLockSentinel();
+      const mockWakeLock = setupMockWakeLock(() =>
+        Promise.resolve(mockSentinel)
+      );
+      vi.mocked(mockWakeLock.request)
+        .mockResolvedValueOnce(mockWakeLockSentinel(true))
+        .mockReturnValueOnce(pending.promise);
+      const { conversation, server } = await startWakeLockSession(
+        `wakelock-overlap-${outcome}`
+      );
+
+      returnToPage();
+      returnToPage();
+      await sleep(0);
+      expect(mockWakeLock.request).toHaveBeenCalledTimes(2);
+
+      if (outcome === "granted") {
+        pending.resolve(mockSentinel);
+      } else {
+        pending.reject(new DOMException("page is hidden", "NotAllowedError"));
+      }
+      await sleep(0);
+      expect(mockWakeLock.request).toHaveBeenCalledTimes(requests);
+
+      await conversation.endSession();
+      expect(mockSentinel.release).toHaveBeenCalledTimes(1);
+      server.close();
+    }
+  );
+
+  it("releases a wake lock granted after the session ended", async () => {
+    const pending = createPendingWakeLock();
+    const mockWakeLock = setupMockWakeLock(() => pending.promise);
+    vi.mocked(mockWakeLock.request).mockResolvedValueOnce(
+      mockWakeLockSentinel(true)
+    );
+    const { conversation, server } = await startWakeLockSession(
+      "wakelock-late-grant"
+    );
+
+    returnToPage();
+    returnToPage();
+    await sleep(0);
+    await conversation.endSession();
+
+    const mockSentinel = mockWakeLockSentinel();
+    pending.resolve(mockSentinel);
+    await sleep(0);
+    expect(mockSentinel.release).toHaveBeenCalledTimes(1);
+    expect(mockWakeLock.request).toHaveBeenCalledTimes(2);
+    server.close();
+  });
+
+  it("does not request a wake lock on return when useWakeLock is false", async () => {
+    const mockWakeLock = setupMockWakeLock(() =>
+      Promise.resolve(mockWakeLockSentinel())
+    );
+    const { conversation, server } = await startWakeLockSession(
+      "wakelock-disabled-return",
+      { useWakeLock: false }
+    );
+
+    returnToPage();
+    await sleep(0);
+    expect(mockWakeLock.request).not.toHaveBeenCalled();
+
+    await conversation.endSession();
+    server.close();
+  });
+
   it("releases wake lock on connection error during session setup", async () => {
     const mockSentinel = mockWakeLockSentinel();
     setupMockWakeLock(() => Promise.resolve(mockSentinel));
