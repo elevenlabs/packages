@@ -24,6 +24,7 @@ import type {
   ExternalAgentConnectedEvent,
   ExternalAgentDisconnectedEvent,
   IncomingSocketEvent,
+  OutgoingSocketEvent,
   InternalTentativeAgentResponseEvent,
   InterruptionEvent,
   PingEvent,
@@ -138,6 +139,7 @@ export type ClientToolsConfig = {
   clientTools: Record<
     string,
     (
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- public type, narrowing it breaks consumers
       parameters: any
     ) => Promise<string | number | void> | string | number | void
   >;
@@ -873,14 +875,14 @@ export abstract class BaseConversation {
     }
   };
 
-  private onError(message: string, context?: any) {
+  private onError(message: string, context?: unknown) {
     console.error(message, context);
     if (this.options.onError) {
       this.options.onError(message, context);
     }
   }
 
-  private onOutgoingMessage = (event: any) => {
+  private onOutgoingMessage = (event: OutgoingSocketEvent) => {
     this.options.onOutgoingEvent?.(event);
   };
 

@@ -32,6 +32,7 @@ export type FormatConfig = {
 
 export type OnDisconnectCallback = (details: DisconnectionDetails) => void;
 export type OnMessageCallback = (event: IncomingSocketEvent) => void;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- public type, narrowing it breaks consumers
 export type OnOutgoingMessageCallback = (event: any) => void;
 
 type KnownTtsModelId = NonNullable<ConversationConfigOverrideTts["model_id"]>;
@@ -336,7 +337,7 @@ export abstract class BaseConnection {
     }
   }
 
-  protected handleOutgoingMessage(event: any) {
+  protected handleOutgoingMessage(event: OutgoingSocketEvent) {
     if (this.onOutgoingMessageCallback) {
       this.onOutgoingMessageCallback(event);
     } else {

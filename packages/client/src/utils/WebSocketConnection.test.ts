@@ -1,13 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { Mock } from "vitest";
 import { WebSocketConnection } from "./WebSocketConnection.js";
 import type { PongEvent } from "./events.js";
 import type { SessionConfig } from "./BaseConnection.js";
 
-type EventHandler = (event: any) => void;
+type EventHandler = (event: unknown) => void;
 
 describe("WebSocketConnection", () => {
   let listeners: Map<string, EventHandler[]>;
-  let mockSocket: Record<string, any>;
+  let mockSocket: Record<string, Mock>;
 
   beforeEach(() => {
     listeners = new Map();
@@ -33,7 +34,7 @@ describe("WebSocketConnection", () => {
     vi.unstubAllGlobals();
   });
 
-  function emit(type: string, event: any) {
+  function emit(type: string, event: unknown) {
     for (const handler of listeners.get(type) ?? []) {
       handler(event);
     }
