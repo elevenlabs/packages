@@ -30,7 +30,7 @@ const defaultConstraints = {
 
 // iOS only lets a stalled context resume during a user gesture
 const RECOVERY_EVENTS = ["touchend", "click", "keydown"] as const;
-const INTERRUPTION_MUTE_WINDOW_MS = 1000;
+const RECENT_MUTE_WINDOW_MS = 1000;
 
 export type MediaDeviceInputConfig = FormatConfig &
   InputConfig &
@@ -211,13 +211,13 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
 
   private isTrackLost(): boolean {
     const [track] = this.inputStream.getAudioTracks();
-    return (track?.muted && !this.keepMute) || track?.readyState === "ended";
+    return !this.keepMute && (track?.muted || track?.readyState === "ended");
   }
 
-  private isMuteOlderThanInterruption(): boolean {
+  private isMuteOld(): boolean {
     const [track] = this.inputStream.getAudioTracks();
     const age = performance.now() - this.mutedAt;
-    return track?.muted && age > INTERRUPTION_MUTE_WINDOW_MS;
+    return track?.muted && age > RECENT_MUTE_WINDOW_MS;
   }
 
   private watchTrack() {
@@ -225,14 +225,14 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
     this.mutedAt = performance.now();
     this.keepMute = false;
     track?.addEventListener("mute", this.handleTrackMute);
-    track?.addEventListener("unmute", this.updateRecovery);
+    track?.addEventListener("unmute", this.handleTrackUnmute);
     track?.addEventListener("ended", this.handleTrackEnded);
   }
 
   private unwatchTrack() {
     const [track] = this.inputStream.getAudioTracks();
     track?.removeEventListener("mute", this.handleTrackMute);
-    track?.removeEventListener("unmute", this.updateRecovery);
+    track?.removeEventListener("unmute", this.handleTrackUnmute);
     track?.removeEventListener("ended", this.handleTrackEnded);
   }
 
@@ -240,7 +240,7 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
     if (this.context.state !== "running" && this.context.state !== "closed") {
       void this.context.resume().catch(() => {});
       if (!this.recoverOnGesture) {
-        this.keepMute = this.isMuteOlderThanInterruption();
+        this.keepMute = this.isMuteOld();
       }
       this.setRecoverOnGesture(true);
     }
@@ -253,11 +253,28 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
     this.reportedFailure = null;
   };
 
+  private readonly handleTrackUnmute = () => {
+    this.keepMute = false;
+    this.updateRecovery();
+  };
+
   private readonly handleTrackEnded = () => {
+    const muteOld = this.isMuteOld();
+    if (!this.recoverOnGesture) {
+      this.keepMute = muteOld;
+    }
+
+    if (this.keepMute) {
+      if (!this.settingInput && this.permissions.state !== "denied") {
+        this.onError("Input device was lost while muted and was not reopened");
+      }
+      return;
+    }
+
     this.setRecoverOnGesture(true);
 
-    // A reopened track that ends before any sound would otherwise retry forever.
-    if (this.awaitingSound) {
+    // Reopening can lift a mute, and a reopened track that ends before any sound would retry forever.
+    if (muteOld || this.awaitingSound) {
       return;
     }
 
