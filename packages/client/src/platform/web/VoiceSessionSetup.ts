@@ -157,13 +157,20 @@ export async function webSessionSetup(
     // Wake locks are automatically released when a page is hidden (e.g.
     // switching tabs), so attempt to re-acquire when visible again.
     let visibilityChangeHandler: (() => void) | null = null;
-    if (wakeLock) {
+    let detached = false;
+    if (useWakeLock) {
+      let lastRequest = Promise.resolve();
       visibilityChangeHandler = () => {
-        if (document.visibilityState === "visible" && wakeLock?.released) {
-          requestWakeLock().then(lock => {
+        if (document.visibilityState !== "visible") return;
+        lastRequest = lastRequest.then(async () => {
+          if (detached || wakeLock?.released === false) return;
+          const lock = await requestWakeLock();
+          if (detached) {
+            await lock?.release().catch(() => {});
+          } else {
             wakeLock = lock;
-          });
-        }
+          }
+        });
       };
       document.addEventListener("visibilitychange", visibilityChangeHandler);
     }
@@ -175,6 +182,7 @@ export async function webSessionSetup(
         settleInOrder([
           originalDetach,
           () => {
+            detached = true;
             if (visibilityChangeHandler) {
               document.removeEventListener(
                 "visibilitychange",
