@@ -13,4 +13,22 @@ describe("parseIncompleteMarkdown", () => {
       "**Bold **"
     );
   });
+
+  it.each([
+    "Run `SELECT * FROM users` to see all rows.",
+    "Pass `**kwargs` to the function.",
+    "Rename `_id` in the table.",
+    "Remove the `~~old` tag.",
+    "```py\n__slots = 1\n```",
+    "2 * 3 is 6.",
+  ])("adds no marker to the complete message %j", text => {
+    expect(parseIncompleteMarkdown(text)).toBe(text);
+  });
+
+  it("closes the formatting around code", () => {
+    expect(parseIncompleteMarkdown("Run `rm *`, then **restart")).toBe(
+      "Run `rm *`, then **restart**"
+    );
+    expect(parseIncompleteMarkdown("*Match `*.t")).toBe("*Match `*.t*`");
+  });
 });
