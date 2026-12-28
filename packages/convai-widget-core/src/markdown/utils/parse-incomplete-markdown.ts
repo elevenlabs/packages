@@ -321,6 +321,11 @@ const countSingleAsterisks = (text: string): number => {
       continue;
     }
 
+    // Skip if surrounded by spaces, as in 2 * 3
+    if (prevChar === " " && nextChar === " ") {
+      continue;
+    }
+
     // Check if this is a list marker (asterisk at start of line followed by space)
     // Look backwards to find the start of the current line
     let lineStartIndex = 0;
@@ -730,24 +735,61 @@ const handleIncompleteBoldItalic = (text: string): string => {
   return text;
 };
 
+// Checks if a backtick run is alone on its line, as a closing fence must be
+const isAloneOnLine = (before: string, after: string): boolean => {
+  const lineStart = before.lastIndexOf("\n") + 1;
+  return (
+    lineStart > 0 &&
+    /^[ \t>]*$/.test(before.slice(lineStart)) &&
+    /^[ \t]*(\n|$)/.test(after)
+  );
+};
+
+// Hides the markers and backticks inside code, where they are literal text
+const maskMarkersInCode = (text: string): string => {
+  const parts = text.split(/(`+)/);
+  let opening = "";
+  let isFenced = false;
+  return parts
+    .map((part, index) => {
+      if (!part.startsWith("`")) {
+        return opening ? part.replace(/[*_~]/g, "x") : part;
+      }
+      if (!opening) {
+        opening = part;
+        isFenced = part.length >= 3 && parts[index + 1].includes("\n");
+      } else if (
+        isFenced
+          ? part.length >= opening.length &&
+            isAloneOnLine(parts[index - 1], parts[index + 1])
+          : part === opening
+      ) {
+        opening = "";
+      } else {
+        return "x".repeat(part.length);
+      }
+      return part;
+    })
+    .join("");
+};
+
 // Parses markdown text and removes incomplete tokens to prevent partial rendering
 export const parseIncompleteMarkdown = (text: string): string => {
   if (!text || typeof text !== "string") {
     return text;
   }
 
-  let result = text;
-
   // Handle incomplete links and images first
   const { text: processedResult, isIncompleteLink } =
-    handleIncompleteLinksAndImages(result);
+    handleIncompleteLinksAndImages(text);
 
   // Leave the placeholder link's text unformatted
   if (isIncompleteLink) {
     return processedResult;
   }
 
-  result = processedResult;
+  const masked = maskMarkersInCode(processedResult);
+  let result = masked;
 
   // Handle various formatting completions
   // Handle triple asterisks first (most specific)
@@ -758,5 +800,8 @@ export const parseIncompleteMarkdown = (text: string): string => {
   result = handleIncompleteSingleUnderscoreItalic(result);
   result = handleIncompleteInlineCode(result);
   result = handleIncompleteStrikethrough(result);
-  return result;
+
+  // The handlers only insert after the last visible character, so the rest is unmasked
+  const end = masked.trimEnd().length;
+  return processedResult.slice(0, end) + result.slice(end);
 };
