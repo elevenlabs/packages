@@ -735,21 +735,40 @@ const handleIncompleteBoldItalic = (text: string): string => {
   return text;
 };
 
-// Hides the formatting markers inside code, where they are literal text
+// Checks if a backtick run is alone on its line, as a closing fence must be
+const isAloneOnLine = (before: string, after: string): boolean => {
+  const lineStart = before.lastIndexOf("\n") + 1;
+  return (
+    lineStart > 0 &&
+    /^[ \t>]*$/.test(before.slice(lineStart)) &&
+    /^[ \t]*(\n|$)/.test(after)
+  );
+};
+
+// Hides the markers and backticks inside code, where they are literal text
 const maskMarkersInCode = (text: string): string => {
-  let openBackticks = "";
-  return text
-    .split(/(`+)/)
-    .map(part => {
-      if (part.startsWith("`")) {
-        if (!openBackticks) {
-          openBackticks = part;
-        } else if (part === openBackticks) {
-          openBackticks = "";
-        }
-        return part;
+  const parts = text.split(/(`+)/);
+  let opening = "";
+  let isFenced = false;
+  return parts
+    .map((part, index) => {
+      if (!part.startsWith("`")) {
+        return opening ? part.replace(/[*_~]/g, "x") : part;
       }
-      return openBackticks ? part.replace(/[*_~]/g, "x") : part;
+      if (!opening) {
+        opening = part;
+        isFenced = part.length >= 3 && parts[index + 1].includes("\n");
+      } else if (
+        isFenced
+          ? part.length >= opening.length &&
+            isAloneOnLine(parts[index - 1], parts[index + 1])
+          : part === opening
+      ) {
+        opening = "";
+      } else {
+        return "x".repeat(part.length);
+      }
+      return part;
     })
     .join("");
 };

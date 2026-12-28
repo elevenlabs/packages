@@ -19,7 +19,10 @@ describe("parseIncompleteMarkdown", () => {
     "Pass `**kwargs` to the function.",
     "Rename `_id` in the table.",
     "Remove the `~~old` tag.",
+    "Escape it as ``a ` b`` here.",
     "```py\n__slots = 1\n```",
+    "```py\nfence = '```'\n__slots = 1\n```",
+    "- Run:\n  ```py\n  __slots = 1\n  ```\n- Use ```a_b``` next.",
     "2 * 3 is 6.",
   ])("adds no marker to the complete message %j", text => {
     expect(parseIncompleteMarkdown(text)).toBe(text);
