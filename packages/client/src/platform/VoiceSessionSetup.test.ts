@@ -40,6 +40,25 @@ describe("setupWebRTCSession", () => {
     expect(result.detach).toBeTypeOf("function");
   });
 
+  it("reports the mode changes of the connection", () => {
+    const connection = Object.create(WebRTCConnection.prototype, {
+      input: { value: {} },
+      output: { value: {} },
+    });
+    let reportMode: (mode: "speaking" | "listening") => void = () => {};
+    connection.onModeChange = (callback: typeof reportMode) => {
+      reportMode = callback;
+    };
+
+    const result = setupWebRTCSession(connection);
+    const listener = vi.fn();
+    result.modeEventTarget.addListener(listener);
+    reportMode("speaking");
+    reportMode("listening");
+
+    expect(listener.mock.calls).toEqual([["speaking"], ["listening"]]);
+  });
+
   it("detach is a no-op", () => {
     const connection = Object.create(WebRTCConnection.prototype, {
       input: { value: {} },

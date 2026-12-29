@@ -5,6 +5,7 @@ import type {
   PlaybackEventTarget,
   PlaybackListener,
 } from "./OutputController.js";
+import type { ModeEventTarget, ModeListener } from "./ModeEventTarget.js";
 import type { BaseConnection, FormatConfig } from "./utils/BaseConnection.js";
 import type {
   AgentAudioEvent,
@@ -51,6 +52,7 @@ export class VoiceConversation extends BaseConversation {
         sessionSetup.input,
         sessionSetup.output,
         sessionSetup.playbackEventTarget,
+        sessionSetup.modeEventTarget,
         sessionSetup.detach
       );
       fullOptions.onConversationCreated?.(conversation);
@@ -77,14 +79,11 @@ export class VoiceConversation extends BaseConversation {
   private outputFrequencyData?: Uint8Array<ArrayBuffer>;
   private readonly speakerFollowsPlayback: boolean;
 
+  private handleModeEvent: ModeListener = mode => this.updateMode(mode);
+
   private handlePlaybackEvent: PlaybackListener = event => {
-    switch (event.data.type) {
-      case "process":
-        this.updateMode(event.data.finished ? "listening" : "speaking");
-        break;
-      case "chunk_start":
-        this.handleChunkStart(event.data);
-        break;
+    if (event.data.type === "chunk_start") {
+      this.handleChunkStart(event.data);
     }
   };
 
@@ -117,6 +116,7 @@ export class VoiceConversation extends BaseConversation {
     private input: InputController,
     private output: OutputController,
     private playbackEventTarget: PlaybackEventTarget | null,
+    private modeEventTarget: ModeEventTarget,
     private cleanUp: () => Promise<void>
   ) {
     super(options, connection);
@@ -124,6 +124,7 @@ export class VoiceConversation extends BaseConversation {
     // Only WebSocketConnection tags chunks with a voice id
     this.speakerFollowsPlayback = playbackEventTarget !== null;
     playbackEventTarget?.addListener(this.handlePlaybackEvent);
+    modeEventTarget.addListener(this.handleModeEvent);
   }
 
   protected override async handleEndSession() {
@@ -134,6 +135,8 @@ export class VoiceConversation extends BaseConversation {
       () => super.handleEndSession(),
       () => this.input.close(),
       () => this.output.close(),
+      // A WebRTC room can still report speakers while it closes
+      () => this.modeEventTarget.removeListener(this.handleModeEvent),
     ]);
   }
 

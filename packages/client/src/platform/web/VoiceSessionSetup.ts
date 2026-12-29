@@ -14,6 +14,7 @@ import { attachConnectionToOutput } from "../../utils/attachConnectionToOutput.j
 import { createConnection } from "../../utils/ConnectionFactory.js";
 import { applyDelay, resolveDelay } from "../../utils/applyDelay.js";
 import { settleInOrder } from "../../utils/settleInOrder.js";
+import { modeEventsFromPlayback } from "../../ModeEventTarget.js";
 import { isAndroidDevice, isIosDevice } from "./compatibility.js";
 import {
   discardStashedAudioContext,
@@ -77,12 +78,16 @@ async function setupWebSocketIO(
 
   const detachInput = attachInputToConnection(input, connection);
   const detachOutput = attachConnectionToOutput(connection, output);
+  const { modeEventTarget, detach: detachMode } =
+    modeEventsFromPlayback(output);
 
   return {
     input,
     output,
     playbackEventTarget: output,
-    detach: () => settleInOrder([detachInput, detachOutput]),
+    modeEventTarget,
+    // The mode stops following playback as soon as teardown starts
+    detach: () => settleInOrder([detachMode, detachInput, detachOutput]),
   };
 }
 

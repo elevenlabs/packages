@@ -226,7 +226,6 @@ export abstract class BaseConversation {
   ) {
     this.connection.onMessage(this.onMessage);
     this.connection.onDisconnect(this.endSessionWithDetails);
-    this.connection.onModeChange(mode => this.updateMode(mode));
     this.connection.onOutgoingMessage(this.onOutgoingMessage);
   }
 

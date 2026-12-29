@@ -1,5 +1,4 @@
 import type { IncomingSocketEvent, OutgoingSocketEvent } from "./events.js";
-import type { Mode } from "../BaseConversation.js";
 import type {
   ConversationConfigOverrideAgentPrompt,
   ConversationConfigOverrideAgentLanguage as Language,
@@ -258,7 +257,6 @@ export abstract class BaseConnection {
   protected disconnectionDetails: DisconnectionDetails | null = null;
   protected onDisconnectCallback: OnDisconnectCallback | null = null;
   protected onMessageCallback: OnMessageCallback | null = null;
-  protected onModeChangeCallback: ((mode: Mode) => void) | null = null;
   protected onDebug?: (info: unknown) => void;
   protected onOutgoingMessageCallback: OnOutgoingMessageCallback | null = null;
 
@@ -299,10 +297,6 @@ export abstract class BaseConnection {
     }
   }
 
-  public onModeChange(callback: (mode: Mode) => void) {
-    this.onModeChangeCallback = callback;
-  }
-
   public onOutgoingMessage(callback: OnOutgoingMessageCallback) {
     this.onOutgoingMessageCallback = callback;
     const queue = this.outgoingQueue;
@@ -315,10 +309,6 @@ export abstract class BaseConnection {
         queue.forEach(callback);
       });
     }
-  }
-
-  protected updateMode(mode: Mode) {
-    this.onModeChangeCallback?.(mode);
   }
 
   protected disconnect(details: DisconnectionDetails) {

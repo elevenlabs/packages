@@ -12,7 +12,6 @@ const noopConnection = {
   onMessage: () => {},
   onOutgoingMessage: () => {},
   onDisconnect: () => {},
-  onModeChange: () => {},
   close: () => {},
   sendMessage: () => {},
 } as unknown as BaseConnection;
