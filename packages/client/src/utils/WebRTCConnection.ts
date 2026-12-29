@@ -38,7 +38,7 @@ import {
   createAudioAdapter,
   type WebRTCAudioAdapter,
 } from "../WebRTCAudioAdapter.js";
-import type { AudioWorkletConfig } from "../BaseConversation.js";
+import type { AudioWorkletConfig, Mode } from "../BaseConversation.js";
 
 const DEFAULT_LIVEKIT_WS_URL = "wss://livekit.rtc.elevenlabs.io";
 const HTTPS_API_ORIGIN = "https://api.elevenlabs.io";
@@ -146,6 +146,7 @@ export class WebRTCConnection extends BaseConnection {
   private avatarAudioTrack: RemoteAudioTrack | null = null;
   private capturedTrack: RemoteAudioTrack | null = null;
   private voice: "agent" | "avatar" = "agent";
+  private onModeChangeCallback: ((mode: Mode) => void) | null = null;
   private avatarVideoTrack: MediaStreamTrack | null = null;
   private readonly avatarVideoTrackListeners = new Set<
     (track: MediaStreamTrack | null) => void
@@ -659,6 +660,14 @@ export class WebRTCConnection extends BaseConnection {
     return () => {
       this.avatarVideoTrackListeners.delete(callback);
     };
+  }
+
+  public onModeChange(callback: (mode: Mode) => void) {
+    this.onModeChangeCallback = callback;
+  }
+
+  private updateMode(mode: Mode) {
+    this.onModeChangeCallback?.(mode);
   }
 
   public close() {

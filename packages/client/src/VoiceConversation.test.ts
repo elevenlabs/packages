@@ -9,11 +9,13 @@ import type {
   PlaybackEventTarget,
 } from "./OutputController.js";
 import type { IncomingSocketEvent } from "./utils/events.js";
+import { ModeEmitter } from "./ModeEventTarget.js";
 
 class TestVoiceConversation extends VoiceConversation {
   public static create(
     options: PartialOptions,
-    playbackEventTarget: PlaybackEventTarget | null
+    playbackEventTarget: PlaybackEventTarget | null,
+    modeEventTarget = new ModeEmitter()
   ) {
     let receive: (event: IncomingSocketEvent) => void = () => {};
     const connection = {
@@ -21,7 +23,6 @@ class TestVoiceConversation extends VoiceConversation {
       onMessage: (listener: typeof receive) => (receive = listener),
       onOutgoingMessage: () => {},
       onDisconnect: () => {},
-      onModeChange: () => {},
       close: () => {},
       sendMessage: () => {},
     } as unknown as BaseConnection;
@@ -31,31 +32,36 @@ class TestVoiceConversation extends VoiceConversation {
       {} as InputController,
       {} as OutputController,
       playbackEventTarget,
+      modeEventTarget,
       async () => {}
     );
     return (event: IncomingSocketEvent) => receive(event);
   }
 
-  public static withTeardown(cleanUp: () => Promise<void>) {
+  public static withTeardown(
+    cleanUp: () => Promise<void>,
+    options: PartialOptions = { agentId: "test-agent-id" }
+  ) {
     const connection = {
       conversationId: "test-conversation-id",
       onMessage: () => {},
       onOutgoingMessage: () => {},
       onDisconnect: () => {},
-      onModeChange: () => {},
       close: vi.fn(),
     } as unknown as BaseConnection;
     const input = { close: vi.fn(async () => {}) };
     const output = { close: vi.fn(async () => {}) };
+    const modeEvents = new ModeEmitter();
     const conversation = new TestVoiceConversation(
-      VoiceConversation.getFullOptions({ agentId: "test-agent-id" }),
+      VoiceConversation.getFullOptions(options),
       connection,
       input as unknown as InputController,
       output as unknown as OutputController,
       null,
+      modeEvents,
       cleanUp
     );
-    return { conversation, connection, input, output };
+    return { conversation, connection, input, output, modeEvents };
   }
 }
 
@@ -120,5 +126,67 @@ describe("VoiceConversation end session", () => {
     );
 
     expect(output.close).toHaveBeenCalledOnce();
+  });
+});
+
+describe("VoiceConversation mode", () => {
+  const playbackEventTarget = {
+    addListener: () => {},
+    removeListener: () => {},
+  };
+
+  it.each([
+    ["without playback events, as on WebRTC", null],
+    ["with playback events, as on WebSocket", playbackEventTarget],
+  ])("follows the mode events %s", (_name, playback) => {
+    const onModeChange = vi.fn();
+    const modeEvents = new ModeEmitter();
+    TestVoiceConversation.create(
+      { agentId: "test-agent-id", onModeChange },
+      playback,
+      modeEvents
+    );
+
+    modeEvents.emit("speaking");
+    modeEvents.emit("speaking");
+    modeEvents.emit("listening");
+
+    expect(onModeChange.mock.calls).toEqual([
+      [{ mode: "speaking" }],
+      [{ mode: "listening" }],
+    ]);
+  });
+
+  it("does not take the mode from playback events itself", () => {
+    const onModeChange = vi.fn();
+    const listeners = new Set<
+      Parameters<PlaybackEventTarget["addListener"]>[0]
+    >();
+    TestVoiceConversation.create(
+      { agentId: "test-agent-id", onModeChange },
+      {
+        addListener: listener => listeners.add(listener),
+        removeListener: listener => listeners.delete(listener),
+      }
+    );
+
+    for (const listener of listeners) {
+      listener({ data: { type: "process", finished: false } } as MessageEvent);
+    }
+
+    expect(onModeChange).not.toHaveBeenCalled();
+  });
+
+  it("stops following the mode events once the session has ended", async () => {
+    const onModeChange = vi.fn();
+    const { conversation, modeEvents } = TestVoiceConversation.withTeardown(
+      async () => {},
+      { agentId: "test-agent-id", onModeChange }
+    );
+
+    await conversation.endSession();
+    modeEvents.emit("speaking");
+
+    expect(onModeChange).not.toHaveBeenCalled();
   });
 });

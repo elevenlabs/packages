@@ -3,6 +3,7 @@ import type { BaseConnection } from "../utils/BaseConnection.js";
 import type { InputController } from "../InputController.js";
 import type { OutputController } from "../OutputController.js";
 import type { PlaybackEventTarget } from "../OutputController.js";
+import { ModeEmitter, type ModeEventTarget } from "../ModeEventTarget.js";
 import { WebRTCConnection } from "../utils/WebRTCConnection.js";
 import { missingRegistrationError } from "./diagnostics.js";
 
@@ -11,6 +12,7 @@ export type VoiceSessionSetupResult = {
   input: InputController;
   output: OutputController;
   playbackEventTarget: PlaybackEventTarget | null;
+  modeEventTarget: ModeEventTarget;
   detach: () => Promise<void>;
 };
 
@@ -54,11 +56,15 @@ export function setupWebRTCSession(
         `Received: ${connection?.constructor?.name ?? typeof connection}`
     );
   }
+  // LiveKit plays the audio itself, so the mode follows the active speaker
+  const modeEmitter = new ModeEmitter();
+  connection.onModeChange(mode => modeEmitter.emit(mode));
   return {
     connection,
     input: connection.input,
     output: connection.output,
     playbackEventTarget: null,
+    modeEventTarget: modeEmitter,
     detach: async () => {},
   };
 }
