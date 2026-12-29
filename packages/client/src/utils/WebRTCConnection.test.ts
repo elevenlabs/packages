@@ -1802,6 +1802,139 @@ describe("WebRTCConnection", () => {
 
       expect(capturedTracks()).toEqual([agentAudio, avatarAudio]);
     });
+
+    describe("output media stream", () => {
+      class FakeMediaStream extends EventTarget {
+        private readonly tracks: FakeTrack[] = [];
+        getAudioTracks() {
+          return [...this.tracks];
+        }
+        addTrack(track: FakeTrack) {
+          this.tracks.push(track);
+        }
+        removeTrack(track: FakeTrack) {
+          this.tracks.splice(this.tracks.indexOf(track), 1);
+        }
+      }
+      class FakeTrackEvent extends Event {
+        readonly track: FakeTrack;
+        constructor(type: string, init: { track: FakeTrack }) {
+          super(type);
+          this.track = init.track;
+        }
+      }
+      type FakeTrack = { id: string; stop: ReturnType<typeof vi.fn> };
+      const sources = [agentAudio, avatarAudio].map(
+        ({ mediaStreamTrack }) => mediaStreamTrack as Record<string, unknown>
+      );
+
+      beforeEach(() => {
+        vi.stubGlobal("MediaStream", FakeMediaStream);
+        vi.stubGlobal("MediaStreamTrackEvent", FakeTrackEvent);
+        for (const source of sources) {
+          source.clone = vi.fn(() => ({ id: source.id, stop: vi.fn() }));
+        }
+      });
+
+      afterEach(() => {
+        vi.unstubAllGlobals();
+        for (const source of sources) delete source.clone;
+      });
+
+      const getStream = () =>
+        connection.output.getMediaStream?.() as unknown as FakeMediaStream;
+      const ids = (stream: FakeMediaStream) =>
+        stream.getAudioTracks().map(track => track.id);
+
+      it("holds a clone of the agent's track and keeps one stream for the session", () => {
+        const stream = getStream();
+
+        expect(ids(stream)).toEqual(["agent"]);
+        expect(stream.getAudioTracks()[0]).not.toBe(
+          agentAudio.mediaStreamTrack
+        );
+        expect(getStream()).toBe(stream);
+      });
+
+      it("follows the voice to the avatar and back, with track events", async () => {
+        const stream = getStream();
+        const [agentClone] = stream.getAudioTracks();
+        const events: string[] = [];
+        const record = (event: Event) =>
+          events.push(`${event.type}:${(event as FakeTrackEvent).track.id}`);
+        stream.addEventListener("addtrack", record);
+        stream.addEventListener("removetrack", record);
+
+        await subscribe(avatarAudio, avatar);
+        await speakers(avatar);
+        expect(ids(stream)).toEqual(["avatar"]);
+        expect(agentClone?.stop).toHaveBeenCalledOnce();
+
+        // The voice falls back to the agent as soon as the avatar drops
+        unsubscribe(avatarAudio, avatar);
+        expect(ids(stream)).toEqual(["agent"]);
+
+        expect(events).toEqual([
+          "removetrack:agent",
+          "addtrack:avatar",
+          "removetrack:avatar",
+          "addtrack:agent",
+        ]);
+      });
+
+      it("picks up the track when requested before the agent speaks", async () => {
+        connection.close();
+        connection = await WebRTCConnection.create({
+          conversationToken: "test-token",
+          connectionType: "webrtc",
+        });
+        const stream = getStream();
+        expect(ids(stream)).toEqual([]);
+
+        await subscribe(agentAudio, agent);
+
+        expect(ids(stream)).toEqual(["agent"]);
+      });
+
+      it("ends the stream on close", () => {
+        const stream = getStream();
+        const [clone] = stream.getAudioTracks();
+
+        connection.close();
+
+        expect(ids(stream)).toEqual([]);
+        expect(clone?.stop).toHaveBeenCalledOnce();
+        expect(connection.output.getMediaStream?.()).toBeUndefined();
+      });
+
+      it("shares the track where clone() is not implemented", async () => {
+        const source = agentAudio.mediaStreamTrack as Record<string, unknown>;
+        source.clone = vi.fn(() => {
+          throw new Error("Not implemented.");
+        });
+        source.stop = vi.fn();
+        connection.close();
+        connection = await WebRTCConnection.create({
+          conversationToken: "test-token",
+          connectionType: "webrtc",
+        });
+        const stream = getStream();
+
+        await subscribe(agentAudio, agent);
+        expect(stream.getAudioTracks()).toEqual([source]);
+
+        connection.close();
+        expect(stream.getAudioTracks()).toEqual([]);
+        expect(source.stop).not.toHaveBeenCalled();
+        delete source.stop;
+      });
+
+      it("returns undefined where MediaStream is missing", () => {
+        vi.stubGlobal("MediaStream", undefined);
+
+        expect(connection.output.getMediaStream?.()).toBeUndefined();
+      });
+    });
   });
 
   describe("conversation initiation payload", () => {

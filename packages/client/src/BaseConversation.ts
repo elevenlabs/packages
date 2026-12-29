@@ -906,6 +906,20 @@ export abstract class BaseConversation {
   public abstract getOutputByteFrequencyData(): Uint8Array;
   public abstract getInputVolume(): number;
   public abstract getOutputVolume(): number;
+  /**
+   * Returns a MediaStream carrying the agent's voice, for recording, custom
+   * processing or playback through your own player. The stream ignores the
+   * volume set with {@link setVolume}, so `setVolume({ volume: 0 })` mutes the
+   * built-in playback while the stream stays audible. Returns `undefined` for
+   * text-only conversations and where MediaStream is not available.
+   *
+   * Its tracks end when the session ends. Over WebRTC, the track inside the
+   * stream is replaced when an avatar takes over the agent's voice: the old
+   * track ends and the stream fires `removetrack` and `addtrack`.
+   */
+  public getOutputMediaStream(): MediaStream | undefined {
+    return undefined;
+  }
 
   public sendFeedback(like: boolean | null, eventId?: number) {
     if (!this.canSendFeedback) {
