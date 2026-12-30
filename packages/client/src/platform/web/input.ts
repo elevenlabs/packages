@@ -206,6 +206,7 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
   private recoverOnGesture = false;
   private reportedFailure: string | null = null;
   private awaitingSound = false;
+  private reopenOwed = false;
   private mutedAt = 0;
   private keepMute = false;
 
@@ -224,6 +225,7 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
     const [track] = this.inputStream.getAudioTracks();
     this.mutedAt = performance.now();
     this.keepMute = false;
+    this.reopenOwed = false;
     track?.addEventListener("mute", this.handleTrackMute);
     track?.addEventListener("unmute", this.handleTrackUnmute);
     track?.addEventListener("ended", this.handleTrackEnded);
@@ -279,6 +281,7 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
     }
 
     this.awaitingSound = true;
+    this.reopenOwed = true;
     this.addListener(this.handleSound);
     this.reportedFailure = null;
     void this.recover();
@@ -341,6 +344,7 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
       return;
     }
 
+    this.reopenOwed = false;
     try {
       await this.resetDevice();
     } catch (error) {
@@ -399,6 +403,9 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
       await this.swapDevice(config);
     } catch (error) {
       this.onError("Failed to switch input device:", error);
+      if (this.reopenOwed) {
+        void this.recover();
+      }
       throw error;
     }
   }
