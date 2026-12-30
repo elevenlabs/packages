@@ -391,7 +391,7 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
   public async setDevice(
     config?: Partial<FormatConfig> & InputDeviceConfig
   ): Promise<void> {
-    if (this.pendingReset) {
+    while (this.pendingReset) {
       await this.pendingReset.catch(() => {});
       if (this.closed) return;
     }
