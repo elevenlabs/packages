@@ -31,6 +31,7 @@ const defaultConstraints = {
 // iOS only lets a stalled context resume during a user gesture
 const RECOVERY_EVENTS = ["touchend", "click", "keydown"] as const;
 const RECENT_MUTE_WINDOW_MS = 1000;
+const MAX_AUTOMATIC_REOPENS = 3;
 
 export type MediaDeviceInputConfig = FormatConfig &
   InputConfig &
@@ -170,6 +171,10 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
       context.sampleRate
     );
     this.context.addEventListener("statechange", this.handleStateChange);
+    navigator.mediaDevices.addEventListener(
+      "devicechange",
+      this.handleDeviceChange
+    );
     this.watchTrack();
     this.handleStateChange();
   }
@@ -207,6 +212,7 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
   private reportedFailure: string | null = null;
   private awaitingSound = false;
   private reopenOwed = false;
+  private reopensLeft = 0;
   private mutedAt = 0;
   private keepMute = false;
 
@@ -221,11 +227,29 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
     return track?.muted && age > RECENT_MUTE_WINDOW_MS;
   }
 
+  private isReopenDue(): boolean {
+    const [track] = this.inputStream.getAudioTracks();
+    return this.reopenOwed && track?.readyState === "ended";
+  }
+
+  private cancelReopens() {
+    this.reopenOwed = false;
+    this.reopensLeft = 0;
+  }
+
+  private runOwedReopen() {
+    if (this.reopenOwed) {
+      void this.recover();
+    }
+  }
+
   private watchTrack() {
     const [track] = this.inputStream.getAudioTracks();
     this.mutedAt = performance.now();
     this.keepMute = false;
-    this.reopenOwed = false;
+    if (track?.muted) {
+      this.cancelReopens();
+    }
     track?.addEventListener("mute", this.handleTrackMute);
     track?.addEventListener("unmute", this.handleTrackUnmute);
     track?.addEventListener("ended", this.handleTrackEnded);
@@ -253,6 +277,7 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
     this.mutedAt = performance.now();
     this.keepMute = false;
     this.reportedFailure = null;
+    this.cancelReopens();
   };
 
   private readonly handleTrackUnmute = () => {
@@ -276,21 +301,28 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
     this.setRecoverOnGesture(true);
 
     // Reopening can lift a mute, and a reopened track that ends before any sound would retry forever.
-    if (muteOld || this.awaitingSound) {
-      return;
+    if (!muteOld && !this.awaitingSound) {
+      this.awaitingSound = true;
+      this.reopenOwed = true;
+      this.reopensLeft = MAX_AUTOMATIC_REOPENS;
+      this.addListener(this.handleSound);
+      this.reportedFailure = null;
     }
+    this.runOwedReopen();
+  };
 
-    this.awaitingSound = true;
-    this.reopenOwed = true;
-    this.addListener(this.handleSound);
-    this.reportedFailure = null;
-    void this.recover();
+  private readonly handleDeviceChange = () => {
+    if (this.reopensLeft > 0) {
+      this.reopenOwed = true;
+      this.runOwedReopen();
+    }
   };
 
   private readonly handleSound = (event: InputMessageEvent) => {
     const [, volume] = event.data;
     if (volume > 0 && !this.isTrackLost()) {
       this.awaitingSound = false;
+      this.cancelReopens();
       this.removeListener(this.handleSound);
       this.updateRecovery();
     }
@@ -339,12 +371,16 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
       this.closed ||
       this.settingInput ||
       this.permissions.state === "denied" ||
-      !this.isTrackLost()
+      !this.isTrackLost() ||
+      (!event && !this.isReopenDue())
     ) {
       return;
     }
 
-    this.reopenOwed = false;
+    if (this.reopenOwed) {
+      this.reopenOwed = false;
+      this.reopensLeft -= 1;
+    }
     try {
       await this.resetDevice();
     } catch (error) {
@@ -353,6 +389,7 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
         this.reportedFailure = name;
         this.onError("Failed to recover input device:", error);
       }
+      this.runOwedReopen();
     }
   };
 
@@ -368,6 +405,10 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
   public async close() {
     this.closed = true;
     this.context.removeEventListener("statechange", this.handleStateChange);
+    navigator.mediaDevices.removeEventListener(
+      "devicechange",
+      this.handleDeviceChange
+    );
     this.setRecoverOnGesture(false);
     this.forgetInputStreamAndSource();
     this.permissions.removeEventListener(
@@ -403,9 +444,7 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
       await this.swapDevice(config);
     } catch (error) {
       this.onError("Failed to switch input device:", error);
-      if (this.reopenOwed) {
-        void this.recover();
-      }
+      this.runOwedReopen();
       throw error;
     }
   }
@@ -509,6 +548,7 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
           "Failed to reset input device after permission change:",
           error
         );
+        this.runOwedReopen();
       });
     }
   };

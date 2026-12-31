@@ -77,10 +77,10 @@ function installInputEnvironment() {
   };
 
   vi.stubGlobal("navigator", {
-    mediaDevices: {
+    mediaDevices: Object.assign(new EventTarget(), {
       getSupportedConstraints: vi.fn(() => ({ sampleRate: true })),
       getUserMedia: vi.fn().mockResolvedValue(stream),
-    },
+    }),
     permissions: {
       query: vi.fn().mockResolvedValue(permissions),
     },
@@ -376,6 +376,10 @@ describe("MediaDeviceInput recovery", () => {
       },
       waitsForGesture: () =>
         addGesture.mock.calls.length > removeGesture.mock.calls.length,
+      async changeDevices() {
+        navigator.mediaDevices.dispatchEvent(new Event("devicechange"));
+        await flush();
+      },
       async pressKey() {
         gestures.dispatchEvent(new Event("keydown"));
         await flush();
@@ -1254,6 +1258,210 @@ describe("MediaDeviceInput recovery", () => {
     expect(env.onError).not.toHaveBeenCalled();
     expect(env.waitsForGesture()).toBe(false);
     await env.input.close();
+  });
+
+  it("retries on each device change until the unplugged microphone is gone", async () => {
+    const env = await startInput();
+    env.getUserMedia.mockRejectedValue(failure("NotReadableError"));
+
+    env.track.end();
+    await flush();
+    await env.changeDevices();
+    expect(requestedDevices(env)).toEqual(["mic-1", "mic-1"]);
+
+    unplugged(env);
+    await env.changeDevices();
+    expect(requestedDevices(env)).toEqual([
+      "mic-1",
+      "mic-1",
+      "mic-1",
+      undefined,
+    ]);
+    expect(env.onError).toHaveBeenCalledOnce();
+    expect(env.waitsForGesture()).toBe(false);
+    await env.input.close();
+  });
+
+  it("retries once after a failed reopen when devices changed during it", async () => {
+    const env = await startInput();
+    const gate = deferred<MediaStream>();
+    env.getUserMedia.mockReturnValueOnce(gate.promise);
+
+    env.track.end();
+    await env.changeDevices();
+    await env.changeDevices();
+    expect(env.getUserMedia).toHaveBeenCalledOnce();
+
+    env.getUserMedia.mockRejectedValue(failure("NotReadableError"));
+    gate.resolve(Promise.reject(failure("NotReadableError")));
+    await flush();
+    expect(env.getUserMedia).toHaveBeenCalledTimes(2);
+    await env.input.close();
+  });
+
+  it.each(["before", "after"])(
+    "retries when devices change %s the reopened track ends without sound",
+    async order => {
+      const env = await startInput();
+      const second = streamFor("mic-1");
+      env.getUserMedia.mockResolvedValueOnce(second.stream);
+      env.track.end();
+      await flush();
+      unplugged(env);
+
+      if (order === "before") {
+        await env.changeDevices();
+        expect(env.getUserMedia).toHaveBeenCalledOnce();
+        second.track.end();
+        await flush();
+      } else {
+        second.track.end();
+        await flush();
+        expect(env.getUserMedia).toHaveBeenCalledOnce();
+        await env.changeDevices();
+      }
+
+      expect(requestedDevices(env)).toEqual(["mic-1", "mic-1", undefined]);
+      expect(env.onError).not.toHaveBeenCalled();
+      await env.input.close();
+    }
+  );
+
+  it("stops after two device change retries, even when each reopened track ends", async () => {
+    const env = await startInput();
+    env.getUserMedia.mockImplementation(async () => {
+      const { stream, track } = streamFor("mic-1");
+      setTimeout(() => {
+        track.end();
+        navigator.mediaDevices.dispatchEvent(new Event("devicechange"));
+      }, 0);
+      return stream;
+    });
+
+    env.track.end();
+    await new Promise(resolve => setTimeout(resolve, 100));
+    await env.changeDevices();
+    expect(env.getUserMedia).toHaveBeenCalledTimes(3);
+    expect(env.waitsForGesture()).toBe(true);
+    await env.input.close();
+  });
+
+  it.each(["arrives muted", "is muted later", "was muted and unmuted"])(
+    "does not retry on a device change when the reopened track %s",
+    async mute => {
+      const env = await startInput();
+      const second = streamFor("mic-1");
+      second.track.muted = mute === "arrives muted";
+      env.getUserMedia.mockResolvedValueOnce(second.stream);
+      env.track.end();
+      await flush();
+
+      if (mute !== "arrives muted") second.track.setMuted(true);
+      if (mute === "was muted and unmuted") second.track.setMuted(false);
+      await env.changeDevices();
+      second.track.end();
+      await env.changeDevices();
+      expect(env.getUserMedia).toHaveBeenCalledOnce();
+      await env.input.close();
+    }
+  );
+
+  it("ignores device changes while the microphone works or is only muted", async () => {
+    const env = await startInput();
+    await env.changeDevices();
+    env.interruptTrack(env.track);
+    await env.changeDevices();
+    expect(env.getUserMedia).not.toHaveBeenCalled();
+    env.track.setMuted(false);
+
+    env.getUserMedia.mockResolvedValueOnce(streamFor("mic-1").stream);
+    env.track.end();
+    await flush();
+    env.sendVolume(0.5);
+    await env.changeDevices();
+    expect(env.getUserMedia).toHaveBeenCalledOnce();
+    await env.input.close();
+  });
+
+  it("keeps a microphone unplugged while muted closed when devices change", async () => {
+    const env = await startInput();
+    const now = vi.spyOn(performance, "now");
+    try {
+      now.mockReturnValue(0);
+      env.track.setMuted(true);
+      now.mockReturnValue(600_000);
+      env.track.end();
+      await env.changeDevices();
+      expect(env.getUserMedia).not.toHaveBeenCalled();
+    } finally {
+      now.mockRestore();
+      await env.input.close();
+    }
+  });
+
+  it("retries once when devices changed during a failed app switch", async () => {
+    const env = await startInput();
+    const appSwitch = startSwitch(env);
+    env.getUserMedia.mockRejectedValue(failure("NotReadableError"));
+
+    env.track.end();
+    await env.changeDevices();
+    await appSwitch.fail();
+    expect(requestedDevices(env)).toEqual(["headset", "mic-1"]);
+
+    unplugged(env);
+    await env.changeDevices();
+    expect(requestedDevices(env).slice(2)).toEqual(["mic-1", undefined]);
+    await env.input.close();
+  });
+
+  it("keeps the app's muted track when the context resumes after its switch", async () => {
+    const env = await startInput();
+    const resumed = deferred<void>();
+    env.audioContext.resume.mockReturnValue(resumed.promise);
+    env.setContextState("suspended");
+    env.track.end();
+
+    const headset = streamFor("headset");
+    headset.track.muted = true;
+    env.getUserMedia.mockResolvedValueOnce(headset.stream);
+    await env.input.setDevice({ inputDeviceId: "headset" });
+
+    env.setContextState("running");
+    resumed.resolve();
+    await flush();
+    expect(requestedDevices(env)).toEqual(["headset"]);
+    await env.input.close();
+  });
+
+  it("retries after a failed permission reset when devices changed during it", async () => {
+    const env = await startInput();
+    env.getUserMedia.mockRejectedValueOnce(failure("NotReadableError"));
+    env.track.end();
+    await flush();
+
+    const gate = deferred<MediaStream>();
+    env.getUserMedia.mockReturnValueOnce(gate.promise);
+    env.permissions.addEventListener.mock.calls[0]?.[1]();
+    await env.changeDevices();
+    unplugged(env);
+    gate.resolve(Promise.reject(failure("NotReadableError")));
+    await flush();
+    expect(requestedDevices(env).slice(2)).toEqual(["mic-1", undefined]);
+    await env.input.close();
+  });
+
+  it("ignores device changes once closed", async () => {
+    const env = await startInput();
+    env.getUserMedia.mockRejectedValue(failure("NotReadableError"));
+    env.track.end();
+    await flush();
+    await env.input.close();
+    env.audioContext.resume.mockClear();
+
+    await env.changeDevices();
+    expect(env.getUserMedia).toHaveBeenCalledOnce();
+    expect(env.audioContext.resume).not.toHaveBeenCalled();
   });
 
   it("does not fall back when an app asks for a missing microphone", async () => {
