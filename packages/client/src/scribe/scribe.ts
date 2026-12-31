@@ -443,22 +443,20 @@ export class ScribeRealtime {
       const setup = getScribeMicrophoneSetup();
       let previousText = options.previousText;
       const result = await setup(options.microphone ?? {}, base64Audio => {
-        // A frame can arrive after close(); send() throws on a closed socket.
-        if (connection._closed) return;
+        if (!connection._canSendAudio()) return;
         connection.send({ audioBase64: base64Audio, previousText });
         connection._emitMicrophoneAudioStarted();
         previousText = undefined;
       });
 
-      connection._mediaStreamTrack = result.mediaStreamTrack;
-      connection._audioCleanup = result.cleanup;
-
-      // close() may have run while this setup was in flight, before
-      // _audioCleanup was assigned; release the mic now so it does not leak.
+      // close() may have run while microphone setup was in flight.
       if (connection._closed) {
         result.cleanup();
-        connection._audioCleanup = undefined;
+        return;
       }
+      connection._mediaStreamTrack = result.mediaStreamTrack;
+      connection._audioCleanup = result.cleanup;
+      connection._flushMicrophone = result.flush;
     } catch (error) {
       console.error("Failed to start microphone streaming:", error);
       connection._emitError(error);
