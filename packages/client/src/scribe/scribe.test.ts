@@ -1541,7 +1541,10 @@ describe("Scribe", () => {
       expect(getScribeMicrophoneSetup()).toBe(mockSetup);
     });
 
-    it("commits after buffered microphone audio and before the next segment", async () => {
+    it.each([
+      { when: "immediately", unmuteEarly: true },
+      { when: "after the flush", unmuteEarly: false },
+    ])("keeps commit order when unmuting $when", async ({ unmuteEarly }) => {
       const server = new Server(SCRIBE_WS_URL);
       const messages: unknown[] = [];
       server.on("connection", socket => {
@@ -1571,10 +1574,15 @@ describe("Scribe", () => {
 
       connection.mute();
       connection.commit();
-      // The worklet delivers the tail and acknowledges any requested flush.
+      const [acknowledgeFlush] = flush.mock.calls[0];
+
+      if (unmuteEarly) connection.unmute();
+      expect(track.enabled).toBe(unmuteEarly);
+
+      // Buffered audio can still be in flight when the caller unmutes.
       sendAudio!("AQI=");
-      flush.mock.calls[0]?.[0]();
-      connection.unmute();
+      acknowledgeFlush();
+      if (!unmuteEarly) connection.unmute();
       sendAudio!("AwQ=");
 
       await vi.waitFor(() => expect(messages).toHaveLength(3));
