@@ -1451,6 +1451,31 @@ describe("MediaDeviceInput recovery", () => {
     await env.input.close();
   });
 
+  it("runs an app switch after the reset and its device change retry", async () => {
+    const env = await startInput();
+    const reset = deferred<MediaStream>();
+    const retry = deferred<MediaStream>();
+    const headset = streamFor("headset");
+    env.getUserMedia
+      .mockReturnValueOnce(reset.promise)
+      .mockReturnValueOnce(retry.promise)
+      .mockResolvedValueOnce(headset.stream);
+
+    env.track.end();
+    const switching = env.input.setDevice({ inputDeviceId: "headset" });
+    await env.changeDevices();
+    reset.resolve(Promise.reject(failure("NotReadableError")));
+    await flush();
+    expect(requestedDevices(env)).toEqual(["mic-1", "mic-1"]);
+
+    retry.resolve(streamFor("mic-1").stream);
+    await switching;
+    expect(env.audioContext.createMediaStreamSource).toHaveBeenLastCalledWith(
+      headset.stream
+    );
+    await env.input.close();
+  });
+
   it("ignores device changes once closed", async () => {
     const env = await startInput();
     env.getUserMedia.mockRejectedValue(failure("NotReadableError"));
