@@ -44,6 +44,25 @@ const DEFAULT_LIVEKIT_WS_URL = "wss://livekit.rtc.elevenlabs.io";
 const HTTPS_API_ORIGIN = "https://api.elevenlabs.io";
 const AUDIO_VOLUME_THRESHOLD = 0.01;
 
+function dispatchTrackEvent(
+  stream: MediaStream,
+  type: "addtrack" | "removetrack",
+  track: MediaStreamTrack
+) {
+  // Not in the cross-platform globals: guard for platforms without them
+  const { MediaStreamTrackEvent } = globalThis as {
+    MediaStreamTrackEvent?: new (
+      type: string,
+      init: { track: MediaStreamTrack }
+    ) => unknown;
+  };
+  const target = stream as { dispatchEvent?: (event: unknown) => boolean };
+  if (!MediaStreamTrackEvent || typeof target.dispatchEvent !== "function") {
+    return;
+  }
+  target.dispatchEvent(new MediaStreamTrackEvent(type, { track }));
+}
+
 // The server names the avatar in the room metadata before the avatar joins.
 function isAvatar(room: Room, participant: Participant): boolean {
   try {
@@ -144,6 +163,14 @@ export class WebRTCConnection extends BaseConnection {
 
   private agentAudioTrack: RemoteAudioTrack | null = null;
   private avatarAudioTrack: RemoteAudioTrack | null = null;
+  // Created on the first output.getMediaStream() call and kept for the whole
+  // session. It holds a clone of the track of whoever is speaking (agent or
+  // avatar), so the clone can be stopped without touching LiveKit's track.
+  private outputMediaStream: MediaStream | null = null;
+  private outputStreamTrack: {
+    source: MediaStreamTrack;
+    clone: MediaStreamTrack;
+  } | null = null;
   private capturedTrack: RemoteAudioTrack | null = null;
   private voice: "agent" | "avatar" = "agent";
   private avatarVideoTrack: MediaStreamTrack | null = null;
@@ -288,6 +315,14 @@ export class WebRTCConnection extends BaseConnection {
     getVolume: () => this.outputVolumeProvider.getVolume(),
     getByteFrequencyData: (buffer: Uint8Array<ArrayBuffer>) => {
       this.outputVolumeProvider.getByteFrequencyData(buffer);
+    },
+    getMediaStream: () => {
+      if (!this.isConnected) return undefined;
+      if (!this.outputMediaStream && typeof MediaStream !== "undefined") {
+        this.outputMediaStream = new MediaStream();
+        this.syncOutputMediaStream();
+      }
+      return this.outputMediaStream ?? undefined;
     },
   };
 
@@ -575,6 +610,7 @@ export class WebRTCConnection extends BaseConnection {
       }
       if (track === this.capturedTrack) {
         this.capturedTrack = null;
+        this.syncOutputMediaStream();
       }
       void this.syncCapture();
     });
@@ -640,7 +676,39 @@ export class WebRTCConnection extends BaseConnection {
     if (!track || track === this.capturedTrack) return;
 
     this.capturedTrack = track;
+    this.syncOutputMediaStream();
     await this.setupAudioCapture(track);
+  }
+
+  // Keep the output stream on the track the analyser follows: the agent's, or
+  // the avatar's once it speaks. Consumers keep one stream for the session.
+  // removeTrack/addTrack fire no events when called from script, so dispatch
+  // them; the removed clone is also stopped, so it fires `ended`.
+  private syncOutputMediaStream() {
+    const stream = this.outputMediaStream;
+    if (!stream) return;
+    const source = this.capturedTrack?.mediaStreamTrack ?? null;
+    const previous = this.outputStreamTrack;
+    if (previous?.source === source) return;
+
+    if (previous) {
+      this.outputStreamTrack = null;
+      stream.removeTrack(previous.clone);
+      if (previous.clone !== previous.source) previous.clone.stop();
+      dispatchTrackEvent(stream, "removetrack", previous.clone);
+    }
+    if (source) {
+      let clone = source;
+      try {
+        clone = source.clone();
+      } catch {
+        // react-native-webrtc does not implement clone(): share the track
+        // and leave stopping it to LiveKit
+      }
+      this.outputStreamTrack = { source, clone };
+      stream.addTrack(clone);
+      dispatchTrackEvent(stream, "addtrack", clone);
+    }
   }
 
   private setAvatarVideoTrack(track: MediaStreamTrack | null) {
@@ -693,6 +761,8 @@ export class WebRTCConnection extends BaseConnection {
     this.agentAudioTrack = null;
     this.avatarAudioTrack = null;
     this.capturedTrack = null;
+    this.syncOutputMediaStream();
+    this.outputMediaStream = null;
     this.setAvatarVideoTrack(null);
   }
 

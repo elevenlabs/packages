@@ -10,6 +10,8 @@ vi.mock("@elevenlabs/client", async importOriginal => {
   return { ...actual, Conversation: { startSession: vi.fn() } };
 });
 
+const OUTPUT_STREAM = {} as MediaStream;
+
 const createMockConversation = (id = "test-id") =>
   ({
     getId: vi.fn().mockReturnValue(id),
@@ -26,6 +28,7 @@ const createMockConversation = (id = "test-id") =>
     getOutputByteFrequencyData: vi.fn().mockReturnValue(new Uint8Array(4)),
     getInputVolume: vi.fn().mockReturnValue(0.5),
     getOutputVolume: vi.fn().mockReturnValue(0.8),
+    getOutputMediaStream: vi.fn().mockReturnValue(OUTPUT_STREAM),
   }) as unknown as Conversation;
 
 function createWrapper(props: Record<string, unknown> = {}) {
@@ -168,6 +171,7 @@ describe("useConversationControls", () => {
     );
     expect(result.current.getInputVolume()).toBe(0.5);
     expect(result.current.getOutputVolume()).toBe(0.8);
+    expect(result.current.getOutputMediaStream()).toBe(OUTPUT_STREAM);
   });
 
   it("returns getId from the conversation", async () => {
@@ -212,6 +216,7 @@ describe("useConversationControls", () => {
 
     expect(result.current.getInputVolume()).toBe(0);
     expect(result.current.getOutputVolume()).toBe(0);
+    expect(result.current.getOutputMediaStream()).toBeUndefined();
     expect(result.current.getInputByteFrequencyData()).toEqual(
       new Uint8Array(0)
     );
