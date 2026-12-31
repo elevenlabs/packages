@@ -19,12 +19,18 @@ type Processor = {
 
 function createProcessor() {
   const chunks: Int16Array[] = [];
+  const flushedAt: number[] = [];
   let Registered: (new () => Processor) | undefined;
   class FakeAudioWorkletProcessor {
     port = {
       onmessage: null,
-      postMessage: ({ audioData }: { audioData: ArrayBuffer }) => {
-        chunks.push(new Int16Array(audioData));
+      postMessage: (data: { audioData: ArrayBuffer } | { type: "flushed" }) => {
+        if ("audioData" in data) {
+          chunks.push(new Int16Array(data.audioData));
+        } else {
+          expect(data).toEqual({ type: "flushed" });
+          flushedAt.push(chunks.length);
+        }
       },
     };
   }
@@ -37,7 +43,7 @@ function createProcessor() {
   if (!Registered) {
     throw new Error("the worklet did not register a processor");
   }
-  return { processor: new Registered(), chunks };
+  return { processor: new Registered(), chunks, flushedAt };
 }
 
 // A sweep that goes past full scale, so the clamp is covered too.
@@ -117,6 +123,41 @@ describe("the scribeAudioProcessor worklet", () => {
     feed(processor, samples);
 
     expect(chunks).toEqual(expectedChunks(samples, 1));
+  });
+
+  it.each([16000, 44100, 48000])(
+    "flushes partial chunks without changing the PCM at %i Hz",
+    inputSampleRate => {
+      const { processor, chunks, flushedAt } = createProcessor();
+      processor.port.onmessage({
+        data: { type: "configure", inputSampleRate, outputSampleRate: 16000 },
+      });
+      const flush = () => processor.port.onmessage({ data: { type: "flush" } });
+      const ratio = inputSampleRate / 16000;
+      // Feed one normal chunk, split partway through a resampling cycle.
+      const blocks = Math.ceil((4096 * ratio) / BLOCK);
+      const samples = microphoneSamples(blocks * BLOCK);
+
+      feed(processor, samples.subarray(0, 11 * BLOCK));
+      flush();
+      flush();
+      feed(processor, samples.subarray(11 * BLOCK));
+      flush();
+
+      expect(flushedAt).toEqual([1, 1, 2]);
+      expect(Int16Array.from([...chunks[0], ...chunks[1]])).toEqual(
+        expectedChunks(samples, ratio)[0]
+      );
+    }
+  );
+
+  it("acknowledges a flush at a full chunk boundary without extra audio", () => {
+    const { processor, chunks, flushedAt } = createProcessor();
+    feed(processor, microphoneSamples(4096));
+    processor.port.onmessage({ data: { type: "flush" } });
+
+    expect(flushedAt).toEqual([1]);
+    expect(chunks).toHaveLength(1);
   });
 
   it("collects every chunk in the same buffer", () => {

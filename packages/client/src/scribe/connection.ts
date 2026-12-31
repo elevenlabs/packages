@@ -31,6 +31,7 @@ import type {
   ScribeChunkSizeExceededErrorMessage,
   ScribeInsufficientAudioActivityErrorMessage,
 } from "@elevenlabs/types";
+import type { ScribeMicrophoneResult } from "./microphone.js";
 
 // Re-export types for public API
 export type {
@@ -285,6 +286,8 @@ export class RealtimeConnection {
   /** @internal True once the socket is gone (via close() or a server close); read by ScribeRealtime to abort a racing mic setup. */
   public _closed: boolean = false;
   public _audioCleanup?: () => void;
+  /** @internal Set by microphone implementations that buffer audio. */
+  public _flushMicrophone?: ScribeMicrophoneResult["flush"];
   /** @internal Set by ScribeRealtime in microphone mode to enable track-level muting. */
   public _mediaStreamTrack?: MediaStreamTrack;
 
@@ -521,10 +524,7 @@ export class RealtimeConnection {
 
       // A server-initiated close only fires this listener, never close(), so
       // release the microphone here too. Guarded so it never double-runs.
-      if (this._audioCleanup) {
-        this._audioCleanup();
-        this._audioCleanup = undefined;
-      }
+      this.cleanupMicrophone();
 
       this.eventEmitter.emit(RealtimeEvents.CLOSE, event);
     });
@@ -649,8 +649,11 @@ export class RealtimeConnection {
   }
 
   /**
-   * Commits the transcription, signaling that a segment of audio has been sent. This clears the buffer and triggers a COMMITTED_TRANSCRIPT event. Context from previous segments is kept.
-   * Committing a segment triggers a COMMITTED_TRANSCRIPT event.
+   * Finalizes the current segment and keeps its context for the next one.
+   * In browser microphone mode, the worklet sends buffered audio first.
+   * A suspended audio context can delay the commit until processing resumes.
+   * Calling close() cancels a pending commit. To receive the final transcript,
+   * wait for COMMITTED_TRANSCRIPT before closing.
    *
    * @throws {Error} If the WebSocket connection is not open
    *
@@ -670,18 +673,31 @@ export class RealtimeConnection {
    * ```
    */
   public commit(): void {
-    if (!this.websocket || this.websocket.readyState !== WebSocket.OPEN) {
-      throw new Error("WebSocket is not connected");
+    const commit = { audioBase64: "", commit: true };
+    if (!this._flushMicrophone) {
+      this.send(commit);
+      return;
     }
 
-    const message: InputAudioChunk = {
-      message_type: "input_audio_chunk",
-      audio_base_64: "",
-      commit: true,
-      sample_rate: this.currentSampleRate,
-    };
+    if (!this._canSendAudio()) {
+      throw new Error("WebSocket is not connected");
+    }
+    this._flushMicrophone(() => {
+      if (this._canSendAudio()) {
+        this.send(commit);
+      }
+    });
+  }
 
-    this.websocket.send(JSON.stringify(message));
+  /** @internal A microphone frame or flush may arrive while the socket is closing. */
+  public _canSendAudio(): boolean {
+    return !this._closed && this.websocket?.readyState === WebSocket.OPEN;
+  }
+
+  private cleanupMicrophone(): void {
+    this._flushMicrophone = undefined;
+    this._audioCleanup?.();
+    this._audioCleanup = undefined;
   }
 
   /**
@@ -705,11 +721,7 @@ export class RealtimeConnection {
     // streamFromMicrophone) can tell the connection is gone and clean up.
     this._closed = true;
 
-    // Cleanup audio resources (microphone stream, audio context)
-    if (this._audioCleanup) {
-      this._audioCleanup();
-      this._audioCleanup = undefined;
-    }
+    this.cleanupMicrophone();
 
     // Close WebSocket connection
     if (this.websocket) {

@@ -1541,6 +1541,58 @@ describe("Scribe", () => {
       expect(getScribeMicrophoneSetup()).toBe(mockSetup);
     });
 
+    it("commits after buffered microphone audio and before the next segment", async () => {
+      const server = new Server(SCRIBE_WS_URL);
+      const messages: unknown[] = [];
+      server.on("connection", socket => {
+        socket.on("message", data => messages.push(JSON.parse(data as string)));
+      });
+      const track = { enabled: true } as MediaStreamTrack;
+      let sendAudio: (audio: string) => void;
+      const flush = vi.fn<(done: () => void) => void>();
+      setScribeMicrophoneSetup(async (_, onAudioData) => {
+        sendAudio = onAudioData;
+        return { mediaStreamTrack: track, cleanup: vi.fn(), flush };
+      });
+      const connection = Scribe.connect({
+        token: TEST_TOKEN,
+        modelId: TEST_MODEL_ID,
+        microphone: {},
+        previousText: "context",
+        commitStrategy: CommitStrategy.MANUAL,
+      });
+      onTestFinished(() => {
+        connection.close();
+        server.close();
+      });
+      const started = vi.fn();
+      connection.on(RealtimeEvents.AUDIO_STARTED, started);
+      await vi.waitFor(() => expect(connection._mediaStreamTrack).toBe(track));
+
+      connection.mute();
+      connection.commit();
+      // The worklet delivers the tail and acknowledges any requested flush.
+      sendAudio!("AQI=");
+      flush.mock.calls[0]?.[0]();
+      connection.unmute();
+      sendAudio!("AwQ=");
+
+      await vi.waitFor(() => expect(messages).toHaveLength(3));
+      const chunk = { message_type: "input_audio_chunk", sample_rate: 16000 };
+      expect(messages).toEqual([
+        {
+          ...chunk,
+          audio_base_64: "AQI=",
+          commit: false,
+          previous_text: "context",
+        },
+        { ...chunk, audio_base_64: "", commit: true },
+        { ...chunk, audio_base_64: "AwQ=", commit: false },
+      ]);
+      expect(started).toHaveBeenCalledOnce();
+      expect(flush).toHaveBeenCalledOnce();
+    });
+
     it("microphone mode calls the registered setup and wires audio data to connection.send()", async () => {
       const mockTrack = { enabled: true } as MediaStreamTrack;
       const cleanup = vi.fn();
@@ -1810,15 +1862,17 @@ describe("Scribe", () => {
     it("releases the microphone when the server closes the socket", async () => {
       const mockTrack = { enabled: true } as MediaStreamTrack;
       const cleanup = vi.fn();
+      const flush = vi.fn<(done: () => void) => void>();
 
       const mockSetup = vi.fn((_config, _onAudioData) =>
-        Promise.resolve({ mediaStreamTrack: mockTrack, cleanup })
+        Promise.resolve({ mediaStreamTrack: mockTrack, cleanup, flush })
       );
       setScribeMicrophoneSetup(mockSetup);
 
       const server = new Server(
         "wss://api.elevenlabs.io/v1/speech-to-text/realtime?model_id=scribe_v2_realtime&token=sutkn_123"
       );
+      onTestFinished(() => server.close());
       const clientPromise = new Promise<Client>((resolve, reject) => {
         server.on("connection", socket => resolve(socket));
         server.on("error", reject);
@@ -1838,14 +1892,17 @@ describe("Scribe", () => {
       await sleep(100);
       expect(cleanup).not.toHaveBeenCalled();
 
-      // Server drops the connection; the consumer never calls close().
+      // The server drops the connection while the worklet flush is pending.
+      connection.commit();
       client.close();
       await sleep(100);
 
       expect(onClose).toHaveBeenCalledTimes(1);
       expect(cleanup).toHaveBeenCalledTimes(1);
-
-      server.close();
+      expect(flush).toHaveBeenCalledOnce();
+      const send = vi.spyOn(connection, "send");
+      flush.mock.calls[0][0]();
+      expect(send).not.toHaveBeenCalled();
     });
 
     it("does not emit an error when close() aborts a still-connecting socket", async () => {

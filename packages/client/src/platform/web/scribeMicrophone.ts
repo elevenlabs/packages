@@ -24,12 +24,18 @@ export const webScribeMicrophoneSetup: ScribeMicrophoneSetup = async (
   let source: MediaStreamAudioSourceNode | undefined;
   let scribeNode: AudioWorkletNode | undefined;
 
+  const pendingFlushes: Array<() => void> = [];
+
   const cleanup = () => {
+    pendingFlushes.length = 0;
     for (const track of stream?.getTracks() ?? []) {
       track.stop();
     }
     source?.disconnect();
-    scribeNode?.disconnect();
+    if (scribeNode) {
+      scribeNode.port.onmessage = null;
+      scribeNode.disconnect();
+    }
     void audioContext?.close();
   };
 
@@ -75,8 +81,13 @@ export const webScribeMicrophoneSetup: ScribeMicrophoneSetup = async (
       });
     }
 
-    // Handle audio data from worklet
-    scribeNode.port.onmessage = event => {
+    // Audio and flush acknowledgements arrive in order on the same port.
+    const { port } = scribeNode;
+    port.onmessage = event => {
+      if (event.data.type === "flushed") {
+        pendingFlushes.shift()?.();
+        return;
+      }
       onAudioData(arrayBufferToBase64(event.data.audioData));
     };
 
@@ -88,7 +99,14 @@ export const webScribeMicrophoneSetup: ScribeMicrophoneSetup = async (
       await audioContext.resume();
     }
 
-    return { mediaStreamTrack: audioTrack, cleanup };
+    return {
+      mediaStreamTrack: audioTrack,
+      flush(onFlushed) {
+        port.postMessage({ type: "flush" });
+        pendingFlushes.push(onFlushed);
+      },
+      cleanup,
+    };
   } catch (error) {
     cleanup();
     throw error;

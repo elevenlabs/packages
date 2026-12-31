@@ -26,7 +26,7 @@ function installAudioEnvironment(options?: {
   const scribeNode = {
     disconnect: vi.fn(),
     port: {
-      onmessage: null,
+      onmessage: null as ((event: { data: unknown }) => void) | null,
       postMessage: vi.fn(),
     },
   };
@@ -77,6 +77,31 @@ describe("webScribeMicrophoneSetup", () => {
     expect(source.disconnect).toHaveBeenCalledOnce();
     expect(scribeNode.disconnect).toHaveBeenCalledOnce();
     expect(audioContext.close).toHaveBeenCalledOnce();
+  });
+
+  it("delivers audio and flush callbacks in worklet order", async () => {
+    const { scribeNode } = installAudioEnvironment();
+    const { port } = scribeNode;
+    const events: string[] = [];
+    const mic = await webScribeMicrophoneSetup({}, audio => events.push(audio));
+
+    mic.flush!(() => events.push("first"));
+    mic.flush!(() => events.push("second"));
+    expect(port.postMessage.mock.calls).toEqual([
+      [{ type: "flush" }],
+      [{ type: "flush" }],
+    ]);
+    expect(events).toEqual([]);
+
+    port.onmessage!({ data: { audioData: new Uint8Array([1, 2]).buffer } });
+    port.onmessage!({ data: { type: "flushed" } });
+    expect(events).toEqual(["AQI=", "first"]);
+    port.onmessage!({ data: { type: "flushed" } });
+    expect(events).toEqual(["AQI=", "first", "second"]);
+
+    mic.flush!(() => events.push("late"));
+    mic.cleanup();
+    expect(port.onmessage).toBeNull();
   });
 
   it("releases the stream and AudioContext when worklet loading fails", async () => {

@@ -28,6 +28,8 @@ export interface ScribeMicrophoneConfig {
 export interface ScribeMicrophoneResult {
   /** Track reference so the connection can toggle `track.enabled` for mute/unmute. */
   mediaStreamTrack: MediaStreamTrack;
+  /** Deliver buffered audio through onAudioData before calling onFlushed. */
+  flush?: (onFlushed: () => void) => void;
   /** Tear down the audio pipeline and release hardware. */
   cleanup: () => void;
 }
