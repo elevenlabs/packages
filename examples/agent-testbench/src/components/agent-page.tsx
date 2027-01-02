@@ -40,6 +40,7 @@ const EVENT_METHOD_NAMES = [
   "onGuardrailTriggered",
   "onPing",
   "onContextUsage",
+  "onTentativeUserTranscript",
   "onDebug",
   "onIncomingEvent",
   "onOutgoingEvent",

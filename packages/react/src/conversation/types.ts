@@ -54,6 +54,7 @@ export type HookCallbacks = Pick<
   | "onExternalAgentDisconnected"
   | "onPing"
   | "onContextUsage"
+  | "onTentativeUserTranscript"
   | "onIncomingEvent"
   | "onOutgoingEvent"
 >;
