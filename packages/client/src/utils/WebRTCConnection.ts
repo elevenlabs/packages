@@ -28,7 +28,12 @@ import {
   CONVERSATION_INITIATION_CLIENT_DATA_TYPE,
 } from "./overrides.js";
 import { arrayBufferToBase64 } from "./audio.js";
-import type { InputController, InputDeviceConfig } from "../InputController.js";
+import {
+  resolveAudioProcessing,
+  type AudioProcessingConfig,
+  type InputController,
+  type InputDeviceConfig,
+} from "../InputController.js";
 import type {
   OutputController,
   OutputDeviceConfig,
@@ -73,9 +78,19 @@ function convertWssToHttps(origin: string): string {
   return origin.replace(/^wss:\/\//, "https://");
 }
 
+/**
+ * LiveKit capture options for the given processing. Voice isolation is noise
+ * suppression too, and LiveKit turns it on by default, so it follows
+ * `noiseSuppression`.
+ */
+function audioCaptureOptions(processing: Required<AudioProcessingConfig>) {
+  return { ...processing, voiceIsolation: processing.noiseSuppression };
+}
+
 export type WebRTCConnectionConfig = SessionConfig &
   Pick<AudioWorkletConfig, "workletPaths"> &
-  InputDeviceConfig & {
+  InputDeviceConfig &
+  AudioProcessingConfig & {
     onDebug?: (info: unknown) => void;
   };
 
@@ -135,6 +150,7 @@ export class WebRTCConnection extends BaseConnection {
 
   private audioAdapter: WebRTCAudioAdapter | null;
   private workletPaths: AudioWorkletConfig["workletPaths"];
+  private readonly audioProcessing: Required<AudioProcessingConfig>;
 
   private inputAnalyser: unknown = undefined;
   private inputVolumeProvider: VolumeProvider = NO_VOLUME;
@@ -299,7 +315,7 @@ export class WebRTCConnection extends BaseConnection {
     config: {
       onDebug?: (info: unknown) => void;
       workletPaths?: AudioWorkletConfig["workletPaths"];
-    } = {}
+    } & AudioProcessingConfig = {}
   ) {
     super(config);
     this.room = room;
@@ -308,6 +324,7 @@ export class WebRTCConnection extends BaseConnection {
     this.outputFormat = outputFormat;
     this.audioAdapter = createAudioAdapter();
     this.workletPaths = config.workletPaths;
+    this.audioProcessing = resolveAudioProcessing(config);
 
     this.setupRoomEventListeners();
   }
@@ -372,9 +389,11 @@ export class WebRTCConnection extends BaseConnection {
     // connection path can opt back into it. Left undefined so the LiveKit
     // default applies unless the caller says otherwise.
     const singlePeerConnection = config.webRtc?.singlePeerConnection;
-    const room = new Room(
-      singlePeerConnection === undefined ? undefined : { singlePeerConnection }
-    );
+    const room = new Room({
+      ...(singlePeerConnection === undefined ? {} : { singlePeerConnection }),
+      // Used whenever LiveKit opens the microphone itself, e.g. on unmute.
+      audioCaptureDefaults: audioCaptureOptions(resolveAudioProcessing(config)),
+    });
 
     let created: WebRTCConnection | undefined;
     try {
@@ -965,9 +984,7 @@ export class WebRTCConnection extends BaseConnection {
   private createMicrophoneTrack(deviceId: string): Promise<LocalAudioTrack> {
     return createLocalAudioTrack({
       deviceId: { exact: deviceId },
-      echoCancellation: true,
-      noiseSuppression: true,
-      autoGainControl: true,
+      ...audioCaptureOptions(this.audioProcessing),
       channelCount: { ideal: 1 },
     });
   }

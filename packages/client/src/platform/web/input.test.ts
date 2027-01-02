@@ -164,3 +164,73 @@ describe("MediaDeviceInput.close", () => {
     expect(env.port.close).toHaveBeenCalledOnce();
   });
 });
+
+describe("MediaDeviceInput audio processing", () => {
+  afterEach(() => {
+    vi.mocked(loadRawAudioProcessor).mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  function audioConstraints(call: number) {
+    return vi.mocked(navigator.mediaDevices.getUserMedia).mock.calls[call]?.[0]
+      ?.audio;
+  }
+
+  it("turns echo cancellation, noise suppression and gain control on by default", async () => {
+    installInputEnvironment();
+    const input = await MediaDeviceInput.create(INPUT);
+
+    expect(audioConstraints(0)).toMatchObject({
+      echoCancellation: true,
+      noiseSuppression: true,
+      autoGainControl: true,
+      voiceIsolation: true,
+      channelCount: { ideal: 1 },
+    });
+
+    await input.close();
+  });
+
+  it("applies the configured processing, and keeps it when the device changes", async () => {
+    installInputEnvironment();
+    const input = await MediaDeviceInput.create({
+      ...INPUT,
+      echoCancellation: false,
+      noiseSuppression: false,
+      autoGainControl: false,
+    });
+    await input.setDevice({ inputDeviceId: "mic-2" });
+
+    for (const call of [0, 1]) {
+      expect(audioConstraints(call)).toMatchObject({
+        echoCancellation: false,
+        noiseSuppression: false,
+        autoGainControl: false,
+        // Voice isolation is a kind of noise suppression.
+        voiceIsolation: false,
+      });
+    }
+    expect(audioConstraints(1)).toMatchObject({
+      deviceId: { exact: "mic-2" },
+    });
+
+    await input.close();
+  });
+
+  it("leaves unset options at their defaults", async () => {
+    installInputEnvironment();
+    const input = await MediaDeviceInput.create({
+      ...INPUT,
+      echoCancellation: false,
+    });
+
+    expect(audioConstraints(0)).toMatchObject({
+      echoCancellation: false,
+      noiseSuppression: true,
+      autoGainControl: true,
+      voiceIsolation: true,
+    });
+
+    await input.close();
+  });
+});
