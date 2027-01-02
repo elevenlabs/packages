@@ -3,6 +3,7 @@ import {
   useFirstMessage,
   useIsConversationTextOnly,
   useTextInputEnabled,
+  useStripFirstMessageAudioTags,
   useTextOnly,
   useWidgetConfig,
 } from "../contexts/widget-config";
@@ -23,12 +24,14 @@ import { useSheetContent } from "../contexts/sheet-content";
 import { useWidgetSize } from "../contexts/widget-size";
 import { SheetActions } from "./SheetActions";
 import { AvatarOverlay } from "./AvatarOverlay";
-import { stripAudioTags } from "../utils/stripAudioTags";
+import { stripAudioTags } from "@elevenlabs/client";
 import { useEndConfirmation } from "../contexts/end-confirmation";
 import { EndConfirmationDialog } from "./EndConfirmationDialog";
 import { usePersistentSessionLifecycle } from "../utils/usePersistentSessionLifecycle";
 import { useExpandForCarousels } from "../utils/useExpandForCarousels";
 import { PoweredBy } from "./PoweredBy";
+import { useVisualViewportFit } from "../utils/useVisualViewportFit";
+import { useBodyScrollLock } from "../utils/useBodyScrollLock";
 
 interface SheetProps {
   open: Signalish<boolean>;
@@ -62,6 +65,7 @@ export function Sheet({ open, onClose }: SheetProps) {
     isWaitingForAgent,
   } = useConversation();
   const firstMessage = useFirstMessage();
+  const stripFirstMessageAudioTags = useStripFirstMessageAudioTags();
 
   const openSignal = useSignalish(open);
   usePersistentSessionLifecycle(openSignal);
@@ -69,6 +73,11 @@ export function Sheet({ open, onClose }: SheetProps) {
   const { currentContent, currentConfig } = useSheetContent();
   const { variant, showSpeechPane } = useWidgetSize();
   const { confirmationShown } = useEndConfirmation();
+  const isFullscreen = useComputed(() => variant.value === "fullscreen");
+  const fitToViewport = useVisualViewportFit(isFullscreen);
+  useBodyScrollLock(
+    useComputed(() => isFullscreen.value && openSignal.value)
+  );
 
   const localFirstMessage = useComputed(() => {
     const raw = firstMessage.value;
@@ -76,20 +85,23 @@ export function Sheet({ open, onClose }: SheetProps) {
     // A replayed transcript already contains the greeting as a stored row.
     if (isResumedSession.value) return undefined;
 
-    // Voice-capable agents write first_message for TTS, so strip its audio tags
-    // the way voice bubbles do. Text-only widgets keep them, which the
-    // `audio_tags_strip` test relies on.
-    const message =
-      !textOnly.value && config.value.strip_audio_tags
-        ? stripAudioTags(raw)
-        : raw;
+    const message = stripFirstMessageAudioTags.value
+      ? stripAudioTags(raw)
+      : raw;
 
     if (isConversationTextOnly.value) return message;
+
+    // A greeting above "all agents are busy" reads as the agent answering. It
+    // stays when the visitor already replied to it in a text chat.
+    const timedOutUnanswered =
+      transcript.value.at(-1)?.type === "queue_timeout" &&
+      transcript.value.every(entry => entry.type !== "message");
 
     const showFirstMessage =
       isDisconnected.value &&
       config.value.supports_text_only &&
       textInputEnabled.value &&
+      !timedOutUnanswered &&
       transcript.value.every(
         entry => entry.type !== "message" || entry.isText
       );
@@ -174,6 +186,7 @@ export function Sheet({ open, onClose }: SheetProps) {
   return (
     <InOutTransition initial={false} active={open}>
       <div
+        ref={fitToViewport}
         data-variant={variant.value}
         data-muted={isMuted.value || undefined}
         data-side={isPanel ? panelSide : undefined}
@@ -250,7 +263,7 @@ export function Sheet({ open, onClose }: SheetProps) {
             <EndConfirmationDialog overlay />
           </InOutTransition>
         )}
-        {isPanel && (
+        {(isPanel || isFullscreen.value) && (
           <div className="absolute inset-x-0 bottom-1 flex justify-center z-2">
             <PoweredBy inline />
           </div>

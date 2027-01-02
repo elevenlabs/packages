@@ -28,4 +28,5 @@ afterEach(() => {
     element.remove();
   });
   MOUNTED_COMPONENTS.clear();
+  sessionStorage.clear();
 });

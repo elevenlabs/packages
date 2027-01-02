@@ -33,6 +33,7 @@ interface SizeTransitionProps extends PropsWithoutRef<
   dep?: any;
   /** Whether the children may shrink so that long text wraps. */
   shrink?: boolean;
+  keepMounted?: boolean;
 }
 
 /**
@@ -52,10 +53,12 @@ function Reduced({
   grow,
   dep,
   shrink,
+  keepMounted,
   ...rest
 }: SizeTransitionProps) {
-  return visible ? (
+  return visible || keepMounted ? (
     <div
+      hidden={!visible}
       className={clsx(shrink && "min-w-0", grow && "grow", className)}
       {...rest}
     />
@@ -69,6 +72,7 @@ function Animated({
   grow,
   dep,
   shrink,
+  keepMounted,
   ...rest
 }: SizeTransitionProps) {
   const [retain, setRetain] = useState(visible);
@@ -149,7 +153,8 @@ function Animated({
         !shrink && "shrink-0",
         !visible && "opacity-0 scale-75",
         visible && grow && "grow",
-        visible && retain && !transitioning.value && "z-1"
+        visible && retain && !transitioning.value && "z-1",
+        !visible && !retain && "invisible"
       )}
       {...handlers}
     >
@@ -163,7 +168,7 @@ function Animated({
         )}
         {...rest}
       >
-        {(visible || retain) && cachedChildren.current}
+        {(visible || retain || keepMounted) && cachedChildren.current}
       </div>
     </div>
   );

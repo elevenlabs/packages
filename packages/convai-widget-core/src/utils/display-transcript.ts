@@ -4,6 +4,7 @@ import type {
   TranscriptFileInput,
 } from "../contexts/conversation";
 import type { ConversationMode } from "../contexts/conversation-mode";
+import type { ConversationErrorCode } from "./conversationError";
 
 export const ToolCallStatus = {
   LOADING: "loading",
@@ -34,7 +35,8 @@ export type DisplayTranscriptEntry =
     }
   | {
       type: "error";
-      message: string;
+      code: ConversationErrorCode;
+      reason?: string;
       conversationIndex: number;
     }
   | {

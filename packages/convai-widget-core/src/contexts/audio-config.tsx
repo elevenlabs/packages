@@ -39,6 +39,7 @@ export function AudioConfigProvider({ children }: AudioConfigProviderProps) {
   useSignalEffect(() => {
     if (status.value === "disconnected") {
       isMuted.value = false;
+      prevMuteStateRef.current = null;
     }
   });
 

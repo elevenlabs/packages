@@ -1,5 +1,112 @@
 # @elevenlabs/react-native
 
+## 1.4.8
+
+### Patch Changes
+
+- Updated dependencies [9a30763]
+  - @elevenlabs/client@1.45.0
+  - @elevenlabs/react@1.26.8
+
+## 1.4.7
+
+### Patch Changes
+
+- Updated dependencies [39211dc]
+- Updated dependencies [3a9635f]
+- Updated dependencies [c12ab27]
+  - @elevenlabs/client@1.44.1
+  - @elevenlabs/react@1.26.7
+
+## 1.4.6
+
+### Patch Changes
+
+- Updated dependencies [775387b]
+  - @elevenlabs/client@1.44.0
+  - @elevenlabs/react@1.26.6
+
+## 1.4.5
+
+### Patch Changes
+
+- Updated dependencies [c431667]
+- Updated dependencies [f94c8f0]
+  - @elevenlabs/client@1.43.0
+  - @elevenlabs/react@1.26.5
+
+## 1.4.4
+
+### Patch Changes
+
+- Updated dependencies [94a7556]
+  - @elevenlabs/client@1.42.1
+  - @elevenlabs/react@1.26.4
+
+## 1.4.3
+
+### Patch Changes
+
+- Updated dependencies [52056ca]
+  - @elevenlabs/client@1.42.0
+  - @elevenlabs/react@1.26.3
+
+## 1.4.2
+
+### Patch Changes
+
+- Updated dependencies [e5eba4a]
+  - @elevenlabs/client@1.41.0
+  - @elevenlabs/react@1.26.2
+
+## 1.4.1
+
+### Patch Changes
+
+- Updated dependencies [06c497e]
+  - @elevenlabs/client@1.40.1
+  - @elevenlabs/react@1.26.1
+
+## 1.4.0
+
+### Minor Changes
+
+- ec8d760: Add `onAgentResponseMetadata({ metadata, event_id })`, called with the metadata the agent's LLM attached to a response, such as a custom LLM's response metadata. The server sends it only when `agent_response_metadata` is enabled in the agent's client events. The event is still passed to `onDebug` as before. `@elevenlabs/types` gains the `agent_response_metadata` event.
+
+### Patch Changes
+
+- 2fa9a95: Stop the native audio session when a voice session fails to start after the session was started, so a failed start leaves no active audio session behind.
+- Updated dependencies [ec8d760]
+  - @elevenlabs/client@1.40.0
+  - @elevenlabs/react@1.26.0
+
+## 1.3.3
+
+### Patch Changes
+
+- f18e042: The `environment` session option is now sent as `environment` on the `conversation_initiation_client_data` message, the field the agent's environment variables resolve against. It is still added to the WebSocket URL and the conversation-token URL as before.
+- Updated dependencies [f18e042]
+  - @elevenlabs/client@1.39.2
+  - @elevenlabs/react@1.25.2
+
+## 1.3.2
+
+### Patch Changes
+
+- Updated dependencies [384df64]
+  - @elevenlabs/client@1.39.1
+  - @elevenlabs/react@1.25.1
+
+## 1.3.1
+
+### Patch Changes
+
+- Updated dependencies [b309f8e]
+- Updated dependencies [a5fde30]
+- Updated dependencies [f4655f1]
+  - @elevenlabs/client@1.39.0
+  - @elevenlabs/react@1.25.0
+
 ## 1.3.0
 
 ### Minor Changes

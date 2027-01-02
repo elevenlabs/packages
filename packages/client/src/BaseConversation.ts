@@ -16,6 +16,8 @@ import type {
   AgentReasoningResponsePartEvent,
   AgentResponseEvent,
   AgentResponseCorrectionEvent,
+  AgentResponseMetadataEvent,
+  AgentSpeakerEvent,
   AgentTypingEvent,
   ClientToolCallEvent,
   ContextUsageEvent,
@@ -168,6 +170,7 @@ export abstract class BaseConversation {
   protected volume = 1;
   protected currentEventId = 1;
   protected canSendFeedback = false;
+  private lastVoiceId: string | undefined;
   /**
    * Every MCP tool call this conversation has dispatched to
    * `onMCPToolApprovalRequest`, keyed by `tool_call_id`. Entries are kept for
@@ -320,6 +323,12 @@ export abstract class BaseConversation {
     }
   }
 
+  protected handleAgentResponseMetadata(event: AgentResponseMetadataEvent) {
+    this.options.onAgentResponseMetadata?.(event.agent_response_metadata_event);
+    // Applications read this event from onDebug before it had a callback of its own.
+    this.options.onDebug?.(event);
+  }
+
   protected handleAgentResponseCorrection(event: AgentResponseCorrectionEvent) {
     if (this.options.onAgentResponseCorrection) {
       const correction = event.agent_response_correction_event;
@@ -375,6 +384,18 @@ export abstract class BaseConversation {
     if (this.options.onPing) {
       this.options.onPing(event.ping_event);
     }
+  }
+
+  protected handleAgentSpeaker(event: AgentSpeakerEvent) {
+    this.emitAgentSpeaker(event.agent_speaker_event.voice_id);
+  }
+
+  protected emitAgentSpeaker(voiceId: string) {
+    if (voiceId === this.lastVoiceId) {
+      return;
+    }
+    this.lastVoiceId = voiceId;
+    this.options.onAgentSpeakerChange?.(voiceId);
   }
 
   protected handleContextUsage(event: ContextUsageEvent) {
@@ -695,6 +716,10 @@ export abstract class BaseConversation {
         this.handleAgentResponseCorrection(parsedEvent);
         return;
       }
+      case "agent_response_metadata": {
+        this.handleAgentResponseMetadata(parsedEvent);
+        return;
+      }
       case "user_transcript": {
         this.handleUserTranscript(parsedEvent);
         return;
@@ -741,6 +766,11 @@ export abstract class BaseConversation {
 
       case "context_usage": {
         this.handleContextUsage(parsedEvent);
+        return;
+      }
+
+      case "agent_speaker": {
+        this.handleAgentSpeaker(parsedEvent);
         return;
       }
 

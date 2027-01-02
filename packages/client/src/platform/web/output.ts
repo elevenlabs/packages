@@ -24,6 +24,16 @@ type WorkletMessage =
   | { type: "chunk_start"; chunkId: number }
   | ResamplerMessage;
 
+/**
+ * How long the agent's voice takes to fade out when the user interrupts it.
+ * Long enough not to click, short enough that the agent stops talking over the
+ * user.
+ */
+const INTERRUPT_FADE_MS = 150;
+
+// iOS only lets a stalled context resume during a user gesture
+const RESUME_EVENTS = ["touchend", "click", "keydown"] as const;
+
 function maybePrimeIosPlayback({
   sampleRate,
   format,
@@ -198,6 +208,47 @@ export class MediaDeviceOutput
       analyser,
       context.sampleRate
     );
+    // iOS suspends the context or pauses the element, e.g. when the audio session changes
+    this.context.addEventListener("statechange", this.handleStateChange);
+    this.audioElement.addEventListener("pause", this.checkPlayback);
+    this.audioElement.addEventListener("playing", this.checkPlayback);
+    this.handleStateChange();
+  }
+
+  private resumeOnGesture = false;
+
+  private readonly handleStateChange = () => {
+    if (this.context.state !== "running" && this.context.state !== "closed") {
+      this.resume();
+    }
+    this.checkPlayback();
+  };
+
+  // A blocked play() can fire pause again, so a paused element waits for a gesture
+  private readonly checkPlayback = () => {
+    this.setResumeOnGesture(
+      this.context.state !== "closed" &&
+        (this.context.state !== "running" || this.audioElement.paused)
+    );
+  };
+
+  private readonly resume = () => {
+    void this.context.resume().catch(() => {});
+    void this.audioElement.play().catch(() => {});
+  };
+
+  private setResumeOnGesture(enabled: boolean) {
+    if (enabled === this.resumeOnGesture || typeof document === "undefined") {
+      return;
+    }
+    this.resumeOnGesture = enabled;
+    for (const event of RESUME_EVENTS) {
+      if (enabled) {
+        document.addEventListener(event, this.resume, true);
+      } else {
+        document.removeEventListener(event, this.resume, true);
+      }
+    }
   }
 
   public getAnalyser(): AnalyserNode {
@@ -263,7 +314,7 @@ export class MediaDeviceOutput
     this.worklet.port.postMessage({ type: "buffer", buffer: chunk, chunkId });
   }
 
-  public interrupt(resetDuration = 2000): void {
+  public interrupt(resetDuration = INTERRUPT_FADE_MS): void {
     this.interrupted = true;
 
     // Clear any existing timeout
@@ -275,16 +326,28 @@ export class MediaDeviceOutput
     // Send interrupt message to worklet to flush queued buffers
     this.worklet.port.postMessage({ type: "interrupt" });
 
-    // Fade out audio gain
+    // Fade out from the current volume, starting now. A ramp starts at the
+    // previous automation event, usually the volume set by the last
+    // playAudio() call. Audio arrives ahead of playback, so without this
+    // anchor most of the fade could already be in the past and the voice
+    // would cut out at once. Read the volume before cancelling: some browsers
+    // compute it from the schedule, and a second interrupt during the fade
+    // would otherwise jump back to full volume.
+    const now = this.context.currentTime;
+    const currentGain = this.gain.gain.value;
+    this.gain.gain.cancelScheduledValues(now);
+    this.gain.gain.setValueAtTime(currentGain, now);
     this.gain.gain.exponentialRampToValueAtTime(
       0.0001,
-      this.context.currentTime + resetDuration / 1000
+      now + resetDuration / 1000
     );
 
-    // After fade completes, restore volume and accept new audio
+    // After the fade completes, flush the queued audio and accept new audio.
+    // Keep the gain down: the worklet keeps playing the old queue until the
+    // flush message arrives, so restoring the volume here could let a few ms
+    // of it through at full volume. playAudio() restores the volume.
     this.interruptTimeout = setTimeout(() => {
       this.interrupted = false;
-      this.gain.gain.value = this.volume;
       this.worklet.port.postMessage({ type: "clearInterrupted" });
       this.interruptTimeout = null;
     }, resetDuration);
@@ -314,6 +377,11 @@ export class MediaDeviceOutput
       clearTimeout(this.interruptTimeout);
       this.interruptTimeout = null;
     }
+
+    this.context.removeEventListener("statechange", this.handleStateChange);
+    this.audioElement.removeEventListener("pause", this.checkPlayback);
+    this.audioElement.removeEventListener("playing", this.checkPlayback);
+    this.setResumeOnGesture(false);
 
     // The message listener closes over this output. Remove it and close the
     // port before tearing down the element, or Chromium retains both.

@@ -89,7 +89,7 @@ function OrbCanvas({ color1, color2 }: { color1: string; color2: string }) {
   useEffect(() => {
     if (orb) {
       orb.updateColors(color1, color2);
-      orb.render();
+      orb.draw();
       canvasUrl.value = orb.toDataURL();
     }
   }, [orb, color1, color2]);

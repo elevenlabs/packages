@@ -14,10 +14,22 @@ export function enableAvatarVideo(): void {
   avatarVideo = true;
 }
 
+export type AvatarAspectRatio = "16:9" | "9:16" | "1:1";
+
+export function withAvatarAspectRatio<T extends object>(
+  options: T,
+  avatarAspectRatio: AvatarAspectRatio
+): T {
+  return { ...options, avatarAspectRatio };
+}
+
 export function constructOverrides(
   config: SessionConfig
 ): InitiationClientDataEvent {
-  const overridesEvent: InitiationClientDataEvent & { avatar_video?: true } = {
+  const overridesEvent: InitiationClientDataEvent & {
+    avatar_video?: true;
+    avatar_aspect_ratio?: AvatarAspectRatio;
+  } = {
     type: CONVERSATION_INITIATION_CLIENT_DATA_TYPE,
   };
 
@@ -45,6 +57,7 @@ export function constructOverrides(
         stability: config.overrides.tts?.stability,
         similarity_boost: config.overrides.tts?.similarityBoost,
         clone_strength: config.overrides.tts?.cloneStrength,
+        gain_db: config.overrides.tts?.gainDb,
         pronunciation_dictionary_locators:
           config.overrides.tts?.pronunciationDictionaryLocators,
         supported_voices: config.overrides.tts?.supportedVoices,
@@ -77,6 +90,10 @@ export function constructOverrides(
 
   if (config.branchId !== undefined) {
     overridesEvent.branch_id = config.branchId;
+  }
+
+  if (config.environment !== undefined) {
+    overridesEvent.environment = config.environment;
   }
 
   if (config.startingWorkflowNodeId !== undefined) {
@@ -118,6 +135,13 @@ export function constructOverrides(
 
   if (avatarVideo) {
     overridesEvent.avatar_video = true;
+  }
+
+  const { avatarAspectRatio } = config as {
+    avatarAspectRatio?: AvatarAspectRatio;
+  };
+  if (avatarAspectRatio) {
+    overridesEvent.avatar_aspect_ratio = avatarAspectRatio;
   }
 
   return overridesEvent;

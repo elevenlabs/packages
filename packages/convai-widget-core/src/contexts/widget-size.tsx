@@ -14,6 +14,7 @@ export type SizeVariant =
 
 interface WidgetSizeContextType {
   variant: Signal<SizeVariant>;
+  isMobile: Signal<boolean>;
   fullscreenOnly: Signal<boolean>;
   /** The page layout's call pane, shown for voice agents beside the chat on desktop */
   showSpeechPane: Signal<boolean>;
@@ -110,12 +111,13 @@ export function WidgetSizeProvider({
   const value = useMemo(
     () => ({
       variant,
+      isMobile,
       fullscreenOnly,
       showSpeechPane,
       toggleSize,
       autoExpand,
     }),
-    [variant, fullscreenOnly, showSpeechPane, toggleSize, autoExpand]
+    [variant, isMobile, fullscreenOnly, showSpeechPane, toggleSize, autoExpand]
   );
 
   return (

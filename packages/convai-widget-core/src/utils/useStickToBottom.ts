@@ -1,5 +1,5 @@
 import { Signal } from "@preact/signals";
-import { useCallback, useEffect, useRef } from "preact/compat";
+import { useCallback, useEffect, useLayoutEffect, useRef } from "preact/compat";
 
 const SCROLL_PIN_PADDING = 16;
 const GESTURE_WINDOW_MS = 300;
@@ -94,28 +94,44 @@ export function useStickToBottom({
     };
   }, [handleWheel, handleTouchStart, handleTouchMove]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     firstRender.current = false;
 
     const content = contentRef.current;
     const container = scrollContainer.current;
     if (!content || !container) return;
 
+    // A transcript that mounts full, like a call resumed after a reload
+    if (scrollPinned.peek()) {
+      container.scrollTop = container.scrollHeight;
+    }
+
     // Track initial height to detect first message vs initial render
     let lastHeight = content.getBoundingClientRect().height;
 
-    const resizeObserver = new ResizeObserver(([entry]) => {
-      const newHeight = entry.contentRect.height;
-      const heightGrew = newHeight > lastHeight;
-      lastHeight = newHeight;
+    const resizeObserver = new ResizeObserver(entries => {
+      for (const entry of entries) {
+        if (entry.target === container) {
+          // Otherwise the keyboard shortening it hides the latest messages
+          if (scrollPinned.peek()) {
+            container.scrollTop = container.scrollHeight;
+          }
+          continue;
+        }
 
-      // Only scroll if content actually grew and we're pinned
-      if (heightGrew && scrollPinned.peek()) {
-        scrollToBottom();
+        const newHeight = entry.contentRect.height;
+        const heightGrew = newHeight > lastHeight;
+        lastHeight = newHeight;
+
+        // Only scroll if content actually grew and we're pinned
+        if (heightGrew && scrollPinned.peek()) {
+          scrollToBottom();
+        }
       }
     });
 
     resizeObserver.observe(content);
+    resizeObserver.observe(container);
     return () => resizeObserver.disconnect();
   }, [scrollPinned, scrollToBottom]);
 

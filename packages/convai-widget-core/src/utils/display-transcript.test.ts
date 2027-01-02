@@ -107,7 +107,12 @@ describe("buildDisplayTranscript", () => {
     it.each<{
       description: string;
       input: TranscriptEntry[];
-      expected: Array<{ type: string; message?: string; role?: string }>;
+      expected: Array<{
+        type: string;
+        message?: string;
+        role?: string;
+        code?: string;
+      }>;
     }>([
       {
         description: "empty input",
@@ -126,12 +131,12 @@ describe("buildDisplayTranscript", () => {
         description: "disconnection, error, mode_toggle pass through",
         input: [
           { type: "disconnection", role: "user", conversationIndex: 0 },
-          { type: "error", message: "oops", conversationIndex: 0 },
+          { type: "error", code: "connection_lost", conversationIndex: 0 },
           { type: "mode_toggle", mode: "text", conversationIndex: 0 },
         ],
         expected: [
           { type: "disconnection" },
-          { type: "error", message: "oops" },
+          { type: "error", code: "connection_lost" },
           { type: "mode_toggle" },
         ],
       },

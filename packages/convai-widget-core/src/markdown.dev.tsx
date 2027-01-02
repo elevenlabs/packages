@@ -71,6 +71,7 @@ import { ShadowHostProvider } from "./contexts/shadow-host";
 import { Wrapper } from "./widget/Wrapper";
 import { TranscriptMessage } from "./widget/TranscriptMessage";
 import type { DisplayTranscriptEntry } from "./utils/display-transcript";
+import type { ConversationError } from "./utils/conversationError";
 import type { WidgetConfig } from "./types/config";
 
 const STORAGE_KEY = "markdown-playground-text";
@@ -252,7 +253,7 @@ function MockConversationProvider({
       mode: signal<Mode>("listening"),
       isDisconnected: signal(false),
       lastId: signal<string | null>(null),
-      error: signal<string | null>(null),
+      error: signal<ConversationError | null>(null),
       canSendFeedback: signal(false),
       conversationIndex: signal(0),
       conversationTextOnly: signal<boolean | null>(null),

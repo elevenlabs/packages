@@ -1,5 +1,107 @@
 # @elevenlabs/react
 
+## 1.26.8
+
+### Patch Changes
+
+- 9a30763: Add the `ca-residency` and `au-residency` server locations for the Canada and Australia data residency environments. `serverLocation` in `@elevenlabs/react` and the widget's `server-location` attribute now accept them. Before this change the values fell back to `us`.
+- Updated dependencies [9a30763]
+  - @elevenlabs/client@1.45.0
+
+## 1.26.7
+
+### Patch Changes
+
+- Updated dependencies [39211dc]
+- Updated dependencies [3a9635f]
+- Updated dependencies [c12ab27]
+  - @elevenlabs/client@1.44.1
+
+## 1.26.6
+
+### Patch Changes
+
+- 775387b: Add the `sg-residency` server location for the Singapore data residency environment. `serverLocation` in `@elevenlabs/react` and the widget's `server-location` attribute now accept it. Before this change the value fell back to `us`.
+- Updated dependencies [775387b]
+  - @elevenlabs/client@1.44.0
+
+## 1.26.5
+
+### Patch Changes
+
+- Updated dependencies [c431667]
+- Updated dependencies [f94c8f0]
+  - @elevenlabs/client@1.43.0
+
+## 1.26.4
+
+### Patch Changes
+
+- Updated dependencies [94a7556]
+  - @elevenlabs/client@1.42.1
+
+## 1.26.3
+
+### Patch Changes
+
+- Updated dependencies [52056ca]
+  - @elevenlabs/client@1.42.0
+
+## 1.26.2
+
+### Patch Changes
+
+- Updated dependencies [e5eba4a]
+  - @elevenlabs/client@1.41.0
+
+## 1.26.1
+
+### Patch Changes
+
+- 06c497e: A client tool passed to both `ConversationProvider` and `startSession` (or `useConversation`) is no longer composed with its namesake. The `startSession` tool now replaces the provider one, so the agent receives its real result, or an error when it throws, instead of "Client tool execution successful.". Event callbacks are still composed as before.
+- Updated dependencies [06c497e]
+  - @elevenlabs/client@1.40.1
+
+## 1.26.0
+
+### Minor Changes
+
+- ec8d760: Add `onAgentResponseMetadata({ metadata, event_id })`, called with the metadata the agent's LLM attached to a response, such as a custom LLM's response metadata. The server sends it only when `agent_response_metadata` is enabled in the agent's client events. The event is still passed to `onDebug` as before. `@elevenlabs/types` gains the `agent_response_metadata` event.
+
+### Patch Changes
+
+- Updated dependencies [ec8d760]
+  - @elevenlabs/client@1.40.0
+
+## 1.25.2
+
+### Patch Changes
+
+- f18e042: The `environment` session option is now sent as `environment` on the `conversation_initiation_client_data` message, the field the agent's environment variables resolve against. It is still added to the WebSocket URL and the conversation-token URL as before.
+- Updated dependencies [f18e042]
+  - @elevenlabs/client@1.39.2
+
+## 1.25.1
+
+### Patch Changes
+
+- Updated dependencies [384df64]
+  - @elevenlabs/client@1.39.1
+
+## 1.25.0
+
+### Minor Changes
+
+- b309f8e: Add `onAgentSpeakerChange(voiceId)`, called when audio in a different voice starts playing. Interrupted audio never reports its voice. On WebRTC it is called when the server announces the speaker. `@elevenlabs/types` gains the `agent_speaker` event.
+- a5fde30: Add `withAvatarAspectRatio(options, aspectRatio)` to the experimental `./experimental` subpath. It asks for the session's avatar video in `"16:9"`, `"9:16"` or `"1:1"`, which the avatar renders where its model supports that shape. These exports may change in any release.
+
+### Patch Changes
+
+- Updated dependencies [b309f8e]
+- Updated dependencies [a5fde30]
+- Updated dependencies [f4655f1]
+  - @elevenlabs/client@1.39.0
+
 ## 1.24.0
 
 ### Minor Changes

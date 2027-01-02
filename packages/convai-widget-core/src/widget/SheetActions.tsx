@@ -317,7 +317,7 @@ function SheetTextarea({
             : text.input_placeholder_text_only.value
           : text.input_placeholder.value
       }
-      className="w-full h-full resize-none bg-base leading-5 outline-hidden text-sm text-base-primary placeholder:text-base-subtle p-3 pb-[60px] max-h-full field-sizing-content"
+      className="w-full h-full resize-none bg-base leading-5 outline-hidden text-sm pointer-coarse:text-md text-base-primary placeholder:text-base-subtle p-3 pb-[60px] max-h-full field-sizing-content"
     />
   );
 }
@@ -373,7 +373,10 @@ function SheetButtons({
         />
       </SizeTransition>
       <SizeTransition visible={showMuteButton.value}>
-        <TriggerMuteButton className="pointer-events-auto bg-base text-base-primary hover:bg-base-hover active:bg-base-active" />
+        <TriggerMuteButton
+          showLevel
+          className="pointer-events-auto bg-base text-base-primary hover:bg-base-hover active:bg-base-active"
+        />
       </SizeTransition>
       <div className="grow" />
       <SizeTransition visible={showCallButton.value} className="pr-1.5">

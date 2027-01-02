@@ -3,7 +3,11 @@ import { useEffect, useState } from "react";
 import { onAvatarVideoTrack } from "@elevenlabs/client/experimental";
 import { useRawConversation } from "./conversation/ConversationContext.js";
 
-export { enableAvatarVideo } from "@elevenlabs/client/experimental";
+export {
+  enableAvatarVideo,
+  withAvatarAspectRatio,
+  type AvatarAspectRatio,
+} from "@elevenlabs/client/experimental";
 
 export function useAvatarVideoTrack(): MediaStreamTrack | null {
   const conversation = useRawConversation();

@@ -409,4 +409,44 @@ describe("useConversation", () => {
 
     expect(onContextUsage).toHaveBeenCalledWith(usage);
   });
+
+  it("forwards response metadata to a hook-level onAgentResponseMetadata", async () => {
+    const onAgentResponseMetadata = vi.fn();
+    mockStartSessionWithLifecycle();
+
+    const { result } = renderHook(
+      () =>
+        useConversation({ agentId: "hook-agent-id", onAgentResponseMetadata }),
+      { wrapper: createWrapper() },
+    );
+
+    await act(async () => {
+      result.current.startSession();
+    });
+
+    const [[opts]] = vi.mocked(Conversation.startSession).mock.calls;
+    const metadata = { metadata: { intent: "booking" }, event_id: 4 };
+    (opts as MockStartSessionOptions).onAgentResponseMetadata?.(metadata);
+
+    expect(onAgentResponseMetadata).toHaveBeenCalledWith(metadata);
+  });
+
+  it("forwards speaker changes to a hook-level onAgentSpeakerChange", async () => {
+    const onAgentSpeakerChange = vi.fn();
+    mockStartSessionWithLifecycle();
+
+    const { result } = renderHook(
+      () => useConversation({ agentId: "hook-agent-id", onAgentSpeakerChange }),
+      { wrapper: createWrapper() },
+    );
+
+    await act(async () => {
+      result.current.startSession();
+    });
+
+    const [[opts]] = vi.mocked(Conversation.startSession).mock.calls;
+    (opts as MockStartSessionOptions).onAgentSpeakerChange?.("narrator");
+
+    expect(onAgentSpeakerChange).toHaveBeenCalledWith("narrator");
+  });
 });

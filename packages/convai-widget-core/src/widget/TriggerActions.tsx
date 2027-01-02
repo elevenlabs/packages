@@ -1,3 +1,4 @@
+import { clsx } from "clsx";
 import { useWidgetConfig } from "../contexts/widget-config";
 import {
   useCallButtonDisabled,
@@ -31,8 +32,11 @@ export function TriggerActions({ onDismiss }: TriggerActionsProps) {
     <>
       <CallButton
         isDisconnected={isDisconnected.value}
-        iconOnly={variant === "tiny"}
-        className="w-full m-1 z-1"
+        iconOnly={variant === "tiny" && !offersResume}
+        className={clsx(
+          "w-full m-1 z-1",
+          variant === "tiny" && "[&_span]:max-w-32"
+        )}
         disabled={callDisabled.value}
         {...(offersResume && {
           "aria-label": text.resume_call,
@@ -42,7 +46,7 @@ export function TriggerActions({ onDismiss }: TriggerActionsProps) {
       />
       <TriggerLanguageSelect visible={showTriggerLanguageSelector} />
       <SizeTransition visible={!isDisconnected.value} className="p-1">
-        <TriggerMuteButton />
+        <TriggerMuteButton showLevel />
       </SizeTransition>
       <SizeTransition visible={!!onDismiss} className="p-1">
         <DismissButton onDismiss={onDismiss} />

@@ -2,7 +2,11 @@
 import type { Conversation } from "./index.js";
 import { WebRTCConnection } from "./utils/WebRTCConnection.js";
 
-export { enableAvatarVideo } from "./utils/overrides.js";
+export {
+  enableAvatarVideo,
+  withAvatarAspectRatio,
+  type AvatarAspectRatio,
+} from "./utils/overrides.js";
 
 export function onAvatarVideoTrack(
   conversation: Conversation,

@@ -782,6 +782,49 @@ describe("BaseConversation", () => {
     });
   });
 
+  describe("agent_response_metadata events", () => {
+    const agentResponseMetadataEvent = {
+      type: "agent_response_metadata" as const,
+      agent_response_metadata_event: {
+        metadata: { intent: "booking", confidence: 0.92 },
+        event_id: 4,
+      },
+    };
+
+    it("calls onAgentResponseMetadata with the metadata and event id", async () => {
+      const onAgentResponseMetadata = vi.fn();
+      const conversation = TestConversation.create({ onAgentResponseMetadata });
+
+      await conversation.receiveMessage(agentResponseMetadataEvent);
+
+      expect(onAgentResponseMetadata).toHaveBeenCalledWith({
+        metadata: { intent: "booking", confidence: 0.92 },
+        event_id: 4,
+      });
+    });
+
+    it("still forwards the event to onDebug", async () => {
+      const onAgentResponseMetadata = vi.fn();
+      const onDebug = vi.fn();
+      const conversation = TestConversation.create({
+        onAgentResponseMetadata,
+        onDebug,
+      });
+
+      await conversation.receiveMessage(agentResponseMetadataEvent);
+
+      expect(onDebug).toHaveBeenCalledWith(agentResponseMetadataEvent);
+    });
+
+    it("does not throw when no callback is provided", async () => {
+      const conversation = TestConversation.create({});
+
+      await expect(
+        conversation.receiveMessage(agentResponseMetadataEvent)
+      ).resolves.toBeUndefined();
+    });
+  });
+
   describe("context_usage events", () => {
     const contextUsageEvent = {
       type: "context_usage" as const,

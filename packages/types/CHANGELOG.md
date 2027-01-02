@@ -1,5 +1,23 @@
 # @elevenlabs/types
 
+## 0.34.0
+
+### Minor Changes
+
+- e5eba4a: Add a `gainDb` TTS override to the client and an `override-gain-db` attribute to the widget.
+
+## 0.33.0
+
+### Minor Changes
+
+- ec8d760: Add `onAgentResponseMetadata({ metadata, event_id })`, called with the metadata the agent's LLM attached to a response, such as a custom LLM's response metadata. The server sends it only when `agent_response_metadata` is enabled in the agent's client events. The event is still passed to `onDebug` as before. `@elevenlabs/types` gains the `agent_response_metadata` event.
+
+## 0.32.0
+
+### Minor Changes
+
+- b309f8e: Add `onAgentSpeakerChange(voiceId)`, called when audio in a different voice starts playing. Interrupted audio never reports its voice. On WebRTC it is called when the server announces the speaker. `@elevenlabs/types` gains the `agent_speaker` event.
+
 ## 0.31.0
 
 ### Minor Changes

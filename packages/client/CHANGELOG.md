@@ -1,5 +1,100 @@
 # @elevenlabs/client
 
+## 1.45.0
+
+### Minor Changes
+
+- 9a30763: Add the `ca-residency` and `au-residency` server locations for the Canada and Australia data residency environments. `serverLocation` in `@elevenlabs/react` and the widget's `server-location` attribute now accept them. Before this change the values fell back to `us`.
+
+## 1.44.1
+
+### Patch Changes
+
+- 39211dc: Always close the connection, input and output when a voice session ends, even if platform cleanup fails first. On React Native this keeps the LiveKit room from staying connected when iOS fails to deactivate the audio session. The first teardown error is still rethrown.
+- 3a9635f: Stop the Scribe microphone worklet from allocating on every audio block. It now collects samples in one reused buffer, so the audio rendering thread no longer builds up garbage that the browser has to collect in one long pause. In Firefox that pause stopped audio processing for about a second every few minutes when several Scribe microphones were open on one page. The PCM16 chunks sent to Scribe are unchanged.
+- c12ab27: On the web, ending a voice session now always removes the visibility listener and releases the wake lock, even if detaching the input or output fails first. When several teardown steps fail, the error is an `AggregateError` with every failure, where the runtime supports it.
+
+## 1.44.0
+
+### Minor Changes
+
+- 775387b: Add the `sg-residency` server location for the Singapore data residency environment. `serverLocation` in `@elevenlabs/react` and the widget's `server-location` attribute now accept it. Before this change the value fell back to `us`.
+
+## 1.43.0
+
+### Minor Changes
+
+- c431667: Add `splitAudioTags` to `@elevenlabs/client`, which splits agent text into plain text and audio tag parts. The widget now styles audio tags with it, so the client owns the one audio tag pattern used for both stripping and styling.
+
+### Patch Changes
+
+- f94c8f0: Resume agent audio when the browser suspends or interrupts playback, retrying on the next tap or key press.
+
+## 1.42.1
+
+### Patch Changes
+
+- 94a7556: Upgrade `livekit-client` to 2.26.2, which fixes media subscription breaking in Chrome 160.
+
+## 1.42.0
+
+### Minor Changes
+
+- 52056ca: When the agent allows it, a voice call resumed after a page navigation continues the same conversation. The offer to resume ends after two minutes and shows the end of the call. Adds a `resumeOnly` option to `persistentSession`.
+
+## 1.41.0
+
+### Minor Changes
+
+- e5eba4a: Add a `gainDb` TTS override to the client and an `override-gain-db` attribute to the widget.
+
+### Patch Changes
+
+- Updated dependencies [e5eba4a]
+  - @elevenlabs/types@0.34.0
+
+## 1.40.1
+
+### Patch Changes
+
+- 06c497e: A client tool passed to both `ConversationProvider` and `startSession` (or `useConversation`) is no longer composed with its namesake. The `startSession` tool now replaces the provider one, so the agent receives its real result, or an error when it throws, instead of "Client tool execution successful.". Event callbacks are still composed as before.
+
+## 1.40.0
+
+### Minor Changes
+
+- ec8d760: Add `onAgentResponseMetadata({ metadata, event_id })`, called with the metadata the agent's LLM attached to a response, such as a custom LLM's response metadata. The server sends it only when `agent_response_metadata` is enabled in the agent's client events. The event is still passed to `onDebug` as before. `@elevenlabs/types` gains the `agent_response_metadata` event.
+
+### Patch Changes
+
+- Updated dependencies [ec8d760]
+  - @elevenlabs/types@0.33.0
+
+## 1.39.2
+
+### Patch Changes
+
+- f18e042: The `environment` session option is now sent as `environment` on the `conversation_initiation_client_data` message, the field the agent's environment variables resolve against. It is still added to the WebSocket URL and the conversation-token URL as before.
+
+## 1.39.1
+
+### Patch Changes
+
+- 384df64: Fade the agent's voice out from the moment the user interrupts, over 150 ms. The fade used to be timed from when the last audio chunk arrived, so audio received ahead of playback cut out at once instead of fading.
+
+## 1.39.0
+
+### Minor Changes
+
+- b309f8e: Add `onAgentSpeakerChange(voiceId)`, called when audio in a different voice starts playing. Interrupted audio never reports its voice. On WebRTC it is called when the server announces the speaker. `@elevenlabs/types` gains the `agent_speaker` event.
+- a5fde30: Add `withAvatarAspectRatio(options, aspectRatio)` to the experimental `./experimental` subpath. It asks for the session's avatar video in `"16:9"`, `"9:16"` or `"1:1"`, which the avatar renders where its model supports that shape. These exports may change in any release.
+
+### Patch Changes
+
+- f4655f1: Release the microphone promptly when a device switch outlives the session.
+- Updated dependencies [b309f8e]
+  - @elevenlabs/types@0.32.0
+
 ## 1.38.0
 
 ### Minor Changes

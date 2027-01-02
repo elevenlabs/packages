@@ -15,6 +15,18 @@ import { attachNativeVolume } from "./nativeVolume.js";
 // Polyfill WebRTC globals needed by livekit-client in React Native
 registerGlobals();
 
+async function connectAndPrepareSession(
+  options: Options
+): Promise<VoiceSessionSetupResult> {
+  const connection = await createConnection(options);
+  try {
+    return attachNativeVolume(setupWebRTCSession(connection));
+  } catch (error) {
+    connection.close();
+    throw error;
+  }
+}
+
 /**
  * React Native voice session setup strategy.
  *
@@ -50,20 +62,23 @@ async function reactNativeSessionSetup(
   });
   await AudioSession.startAudioSession();
 
-  const connection = await createConnection(options);
-  const result = attachNativeVolume(setupWebRTCSession(connection));
-
-  const originalDetach = result.detach;
-  return {
-    ...result,
-    detach: async () => {
-      try {
-        await originalDetach();
-      } finally {
-        await AudioSession.stopAudioSession();
-      }
-    },
-  };
+  try {
+    const result = await connectAndPrepareSession(options);
+    const originalDetach = result.detach;
+    return {
+      ...result,
+      detach: async () => {
+        try {
+          await originalDetach();
+        } finally {
+          await AudioSession.stopAudioSession();
+        }
+      },
+    };
+  } catch (error) {
+    await AudioSession.stopAudioSession().catch(() => {});
+    throw error;
+  }
 }
 
 setSetupStrategy(reactNativeSessionSetup);

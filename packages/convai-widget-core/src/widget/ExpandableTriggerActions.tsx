@@ -6,6 +6,8 @@ import {
 import {
   useCallButtonDisabled,
   useConversation,
+  useLauncherIdle,
+  useRequestTermsForNewConversation,
 } from "../contexts/conversation";
 import { useTextContents } from "../contexts/text-contents";
 import { useTerms } from "../contexts/terms";
@@ -34,11 +36,18 @@ export function ExpandableTriggerActions({
   const config = useWidgetConfig();
   const variant = config.value.variant;
   const isTiny = variant === "tiny";
-  const { isDisconnected, startSession } = useConversation();
+  const {
+    status,
+    startSession,
+    pendingNavigationResume,
+    continueNavigationCall,
+  } = useConversation();
   const callDisabled = useCallButtonDisabled();
   const text = useTextContents();
   const terms = useTerms();
   const { pendingInputFocus } = useSheetContent();
+  const launcherIdle = useLauncherIdle();
+  const requestTerms = useRequestTermsForNewConversation();
 
   const toggleExpanded = useCallback(() => {
     expanded.value = !expanded.value;
@@ -68,14 +77,31 @@ export function ExpandableTriggerActions({
   const handleMessage = useCallback(
     async (e: TargetedEvent<HTMLElement>) => {
       e.stopPropagation();
-      await terms.requestTerms();
+      await requestTerms();
       openSheet({ focusInput: true });
     },
-    [terms, openSheet]
+    [requestTerms, openSheet]
   );
 
-  const collapsedDisconnected = !expanded.value && isDisconnected.value;
-  const collapsedConnected = !expanded.value && !isDisconnected.value;
+  // Continues a call a navigation interrupted and reopens the sheet
+  const handleResumeCall = useCallback(
+    (e: TargetedEvent<HTMLElement>) => {
+      e.stopPropagation();
+      openSheet();
+      void continueNavigationCall(e.currentTarget);
+    },
+    [openSheet, continueNavigationCall]
+  );
+
+  const collapsedDisconnected = !expanded.value && launcherIdle.value;
+  const offersResume = !!pendingNavigationResume.value;
+  const callLabel =
+    status.value === "connecting"
+      ? text.connecting_status
+      : offersResume
+        ? text.resume_call
+        : text.start_call;
+  const collapsedConnected = !expanded.value && !launcherIdle.value;
   const showTriggerLanguageSelector =
     collapsedDisconnected &&
     (config.value.show_language_selector_on_trigger ?? true);
@@ -84,7 +110,11 @@ export function ExpandableTriggerActions({
     <>
       {/* Active-call controls, collapsed mid-call. */}
       {variant === "full" && (
-        <SizeTransition visible={collapsedConnected} className="p-1">
+        <SizeTransition
+          visible={collapsedConnected}
+          keepMounted
+          className="p-1"
+        >
           <Avatar />
         </SizeTransition>
       )}
@@ -99,7 +129,7 @@ export function ExpandableTriggerActions({
         visible={!conversationTextOnly.value && collapsedConnected}
         className="p-1"
       >
-        <TriggerMuteButton />
+        <TriggerMuteButton showLevel />
       </SizeTransition>
 
       {/* Disconnected launcher entry points. */}
@@ -109,14 +139,15 @@ export function ExpandableTriggerActions({
         className="p-1"
       >
         <Button
-          className="w-full"
+          // A long resume label truncates so tiny still fits a phone.
+          className={clsx("w-full", isTiny && "[&_span]:max-w-32")}
           variant="primary"
           icon="phone"
           disabled={callDisabled.value}
-          aria-label={text.start_call}
-          onClick={handleStartCall}
+          aria-label={callLabel}
+          onClick={offersResume ? handleResumeCall : handleStartCall}
         >
-          {!isTiny ? text.start_call : undefined}
+          {!isTiny || offersResume ? callLabel : undefined}
         </Button>
       </SizeTransition>
       <SizeTransition
@@ -138,8 +169,8 @@ export function ExpandableTriggerActions({
 
       {/* Collapse/expand affordance for the connected or expanded states. */}
       <SizeTransition
-        grow={isDisconnected.value}
-        visible={expanded.value || !isDisconnected.value}
+        grow={launcherIdle.value}
+        visible={expanded.value || !launcherIdle.value}
         className="p-1"
       >
         <Button
@@ -152,9 +183,7 @@ export function ExpandableTriggerActions({
           icon="chevron-up"
           aria-label={expanded.value ? text.collapse : text.expand}
           onClick={
-            !expanded.value && !isDisconnected.value
-              ? toggleExpanded
-              : undefined
+            !expanded.value && !launcherIdle.value ? toggleExpanded : undefined
           }
         />
       </SizeTransition>

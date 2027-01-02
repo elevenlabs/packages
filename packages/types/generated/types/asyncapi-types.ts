@@ -201,6 +201,7 @@ export interface ConversationConfigOverrideTts {
   speed?: number;
   similarity_boost?: number;
   clone_strength?: number;
+  gain_db?: number;
   pronunciation_dictionary_locators?: ConversationConfigOverrideTtsPronunciationDictionaryLocatorsItem[];
   supported_voices?: ConversationConfigOverrideTtsSupportedVoicesItem[];
 }
@@ -231,6 +232,7 @@ export interface ConversationConfigOverrideTtsSupportedVoicesItem {
   speed?: number;
   similarity_boost?: number;
   clone_strength?: number;
+  gain_db?: number;
 }
 
 export type ConversationConfigOverrideTtsSupportedVoicesItemModelFamily =
@@ -254,6 +256,7 @@ export type ConversationConfigOverrideConversationClientEventsItem =
   | "audio"
   | "agent_response"
   | "agent_response_correction"
+  | "agent_response_metadata"
   | "agent_chat_response_part"
   | "agent_reasoning_response_part"
   | "interruption"
@@ -271,6 +274,7 @@ export type ConversationConfigOverrideConversationClientEventsItem =
   | "vad_score"
   | "ping"
   | "context_usage"
+  | "agent_speaker"
   | "asr_initiation_metadata"
   | "guardrail_triggered"
   | "internal_turn_probability"
@@ -387,6 +391,16 @@ export interface AgentResponseCorrectionEvent {
   corrected_agent_response: string;
   event_id: number;
   response_id?: string;
+}
+
+export interface AgentResponseMetadata {
+  type: "agent_response_metadata";
+  agent_response_metadata_event: AgentResponseMetadataEvent;
+}
+
+export interface AgentResponseMetadataEvent {
+  metadata: Record<string, any>;
+  event_id: number;
 }
 
 export interface AgentChatResponsePart {
@@ -667,6 +681,16 @@ export interface ContextUsageEvent {
   context_limit_tokens: number;
 }
 
+export interface AgentSpeaker {
+  type: "agent_speaker";
+  agent_speaker_event: AgentSpeakerEvent;
+}
+
+export interface AgentSpeakerEvent {
+  voice_id: string;
+  event_id: number;
+}
+
 export interface AsrInitiationMetadata {
   type: "asr_initiation_metadata";
   asr_initiation_metadata_event: Record<string, any>;
@@ -783,6 +807,11 @@ export interface AgentResponseCorrectionClientEvent {
   agent_response_correction_event: AgentResponseCorrectionEvent;
 }
 
+export interface AgentResponseMetadataClientEvent {
+  type: "agent_response_metadata";
+  agent_response_metadata_event: AgentResponseMetadataEvent;
+}
+
 export interface AgentChatResponsePartClientEvent {
   type: "agent_chat_response_part";
   text_response_part: TextResponsePart;
@@ -851,6 +880,11 @@ export interface VadScoreClientEvent {
 export interface ContextUsageClientEvent {
   type: "context_usage";
   context_usage_event: ContextUsageEvent;
+}
+
+export interface AgentSpeakerClientEvent {
+  type: "agent_speaker";
+  agent_speaker_event: AgentSpeakerEvent;
 }
 
 export interface AsrInitiationMetadataEvent {

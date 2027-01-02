@@ -369,6 +369,54 @@ describe("ConversationProvider", () => {
     expect(sessionCalls).toEqual(["session"]);
   });
 
+  it("uses the startSession client tool when the provider defines the same one", async () => {
+    mockStartSessionWithLifecycle();
+    const providerTool = vi.fn(() => "sunny");
+    const providerOnly = () => "noon";
+
+    const { result } = renderHook(() => useTestContext(), {
+      wrapper: createWrapper({
+        clientTools: { getWeather: providerTool, getTime: providerOnly },
+      }),
+    });
+
+    await act(async () => {
+      result.current.startSession({
+        clientTools: { getWeather: async () => "rainy" },
+      });
+    });
+
+    const { clientTools } = vi.mocked(Conversation.startSession).mock
+      .calls[0][0];
+    await expect(clientTools!.getWeather({})).resolves.toBe("rainy");
+    expect(clientTools!.getTime({})).toBe("noon");
+    expect(providerTool).not.toHaveBeenCalled();
+  });
+
+  it("surfaces the rejection of a startSession client tool that shadows a provider one", async () => {
+    mockStartSessionWithLifecycle();
+
+    const { result } = renderHook(() => useTestContext(), {
+      wrapper: createWrapper({
+        clientTools: { getWeather: () => "sunny" },
+      }),
+    });
+
+    await act(async () => {
+      result.current.startSession({
+        clientTools: {
+          getWeather: async () => {
+            throw new Error("boom");
+          },
+        },
+      });
+    });
+
+    const { clientTools } = vi.mocked(Conversation.startSession).mock
+      .calls[0][0];
+    await expect(clientTools!.getWeather({})).rejects.toThrow("boom");
+  });
+
   it("clears conversation when onDisconnect fires (external disconnect)", async () => {
     const mockConversation = createMockConversation();
     vi.mocked(Conversation.startSession).mockResolvedValue(mockConversation);

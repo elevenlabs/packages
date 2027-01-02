@@ -62,6 +62,24 @@ describe("Upload File Button", () => {
       .not.toBeDisabled();
   });
 
+  it("explains a failed upload in its own words, not the browser's", async () => {
+    const widget = setupWebComponent({ "agent-id": "file_upload" });
+    await connect();
+    await waitForUploadReady();
+
+    await userEvent.upload(
+      getHiddenFileInput(widget),
+      new File(["hello"], "offline.png", { type: "image/png" })
+    );
+
+    await expect
+      .element(page.getByText("Failed to upload file."))
+      .toBeVisible();
+    await expect
+      .element(page.getByText("Failed to fetch"))
+      .not.toBeInTheDocument();
+  });
+
   it("removes the pending file when Remove file is clicked", async () => {
     const widget = setupWebComponent({ "agent-id": "file_upload" });
     await connect();
