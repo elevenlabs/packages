@@ -1335,7 +1335,9 @@ describe("Volume Control", () => {
     // Mock getUserMedia by mocking the mediaDevices property
     const mockMediaStream = {
       getTracks: () => [{ stop: vi.fn() }],
-      getAudioTracks: () => [{ stop: vi.fn() }],
+      getAudioTracks: () => [
+        Object.assign(new EventTarget(), { stop: vi.fn() }),
+      ],
     };
 
     if (!globalThis.navigator.mediaDevices) {
