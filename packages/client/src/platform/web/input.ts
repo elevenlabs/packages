@@ -32,6 +32,7 @@ const defaultConstraints = {
 const RECOVERY_EVENTS = ["touchend", "click", "keydown"] as const;
 const RECENT_MUTE_WINDOW_MS = 1000;
 const MAX_AUTOMATIC_REOPENS = 3;
+const STABLE_TRACK_MS = 3000;
 
 export type MediaDeviceInputConfig = FormatConfig &
   InputConfig &
@@ -212,7 +213,9 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
   private reportedFailure: string | null = null;
   private awaitingSound = false;
   private reopenOwed = false;
-  private reopensLeft = 0;
+  private retryOnDeviceChange = false;
+  private reopensLeft = MAX_AUTOMATIC_REOPENS;
+  private trackStartedAt = 0;
   private mutedAt = 0;
   private keepMute = false;
 
@@ -234,7 +237,7 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
 
   private cancelReopens() {
     this.reopenOwed = false;
-    this.reopensLeft = 0;
+    this.retryOnDeviceChange = false;
   }
 
   private runOwedReopen() {
@@ -245,7 +248,8 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
 
   private watchTrack() {
     const [track] = this.inputStream.getAudioTracks();
-    this.mutedAt = performance.now();
+    this.trackStartedAt = performance.now();
+    this.mutedAt = this.trackStartedAt;
     this.keepMute = false;
     if (track?.muted) {
       this.cancelReopens();
@@ -302,9 +306,12 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
 
     // Reopening can lift a mute, and a reopened track that ends before any sound would retry forever.
     if (!muteOld && !this.awaitingSound) {
+      if (performance.now() - this.trackStartedAt > STABLE_TRACK_MS) {
+        this.reopensLeft = MAX_AUTOMATIC_REOPENS;
+      }
       this.awaitingSound = true;
-      this.reopenOwed = true;
-      this.reopensLeft = MAX_AUTOMATIC_REOPENS;
+      this.retryOnDeviceChange = true;
+      this.reopenOwed = this.reopensLeft > 0;
       this.addListener(this.handleSound);
       this.reportedFailure = null;
     }
@@ -312,7 +319,7 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
   };
 
   private readonly handleDeviceChange = () => {
-    if (this.reopensLeft > 0) {
+    if (this.retryOnDeviceChange && this.reopensLeft > 0) {
       this.reopenOwed = true;
       this.runOwedReopen();
     }
@@ -377,10 +384,8 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
       return;
     }
 
-    if (this.reopenOwed) {
-      this.reopenOwed = false;
-      this.reopensLeft -= 1;
-    }
+    this.reopenOwed = false;
+    this.reopensLeft = event ? MAX_AUTOMATIC_REOPENS : this.reopensLeft - 1;
     try {
       await this.resetDevice();
     } catch (error) {
@@ -442,6 +447,7 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
 
     try {
       await this.swapDevice(config);
+      this.reopensLeft = MAX_AUTOMATIC_REOPENS;
     } catch (error) {
       this.onError("Failed to switch input device:", error);
       this.runOwedReopen();

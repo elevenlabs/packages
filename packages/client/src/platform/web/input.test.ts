@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 vi.mock("./rawAudioProcessor.generated.js", () => ({
   loadRawAudioProcessor: vi.fn(),
@@ -788,6 +788,16 @@ describe("MediaDeviceInput recovery", () => {
     await env.input.close();
   });
 
+  function reopenedTracks(env: Awaited<ReturnType<typeof startInput>>) {
+    const tracks: FakeTrack[] = [];
+    env.getUserMedia.mockImplementation(async () => {
+      const { stream, track } = streamFor("mic-1");
+      tracks.push(track);
+      return stream;
+    });
+    return tracks;
+  }
+
   it("reopens a track that ends right after a mute, and retries on a tap", async () => {
     const env = await startInput();
     env.getUserMedia
@@ -891,6 +901,165 @@ describe("MediaDeviceInput recovery", () => {
     expect(env.getUserMedia).toHaveBeenCalledTimes(2);
     expect(env.waitsForGesture()).toBe(false);
     await env.input.close();
+  });
+
+  it("stops reopening a track that keeps ending shortly after its first sound", async () => {
+    const env = await startInput();
+    const tracks = reopenedTracks(env);
+
+    env.track.end();
+    await flush();
+    for (let round = 0; round < 10; round++) {
+      env.sendVolume(0.5);
+      tracks.at(-1)?.end();
+      await flush();
+    }
+
+    expect(env.getUserMedia).toHaveBeenCalledTimes(3);
+    expect(env.waitsForGesture()).toBe(true);
+    await env.changeDevices();
+    expect(env.getUserMedia).toHaveBeenCalledTimes(3);
+    await env.input.close();
+  });
+
+  async function exhaustReopens() {
+    const clock = useClock();
+    const env = await startInput();
+    const tracks = reopenedTracks(env);
+    const playThenEnd = async (ms: number) => {
+      env.sendVolume(0.5);
+      clock.advance(ms);
+      tracks.at(-1)?.end();
+      await flush();
+    };
+    env.track.end();
+    await flush();
+    for (let round = 0; round < 3; round++) await playThenEnd(3000);
+    expect(env.getUserMedia).toHaveBeenCalledTimes(3);
+    env.getUserMedia.mockClear();
+    return { ...env, clock, tracks, playThenEnd };
+  }
+
+  it.each([
+    [3000, 3],
+    [3001, 6],
+  ])(
+    "allows %i ms old reopened tracks to end before counting a new loss",
+    async (age, opens) => {
+      const clock = useClock();
+      const env = await startInput();
+      const tracks = reopenedTracks(env);
+      env.track.end();
+      await flush();
+
+      for (const ms of [0, 0, age, 0, 0, 0]) {
+        env.sendVolume(0.5);
+        clock.advance(ms);
+        tracks.at(-1)?.end();
+        await flush();
+      }
+      expect(env.getUserMedia).toHaveBeenCalledTimes(opens);
+      await env.input.close();
+    }
+  );
+
+  it("reopens at once again when a tapped microphone is unplugged much later", async () => {
+    const env = await exhaustReopens();
+    await env.tap();
+    await env.playThenEnd(600_000);
+    expect(env.getUserMedia).toHaveBeenCalledTimes(2);
+    expect(env.waitsForGesture()).toBe(false);
+    await env.input.close();
+  });
+
+  it.each(["tap", "app switch"])(
+    "allows three more automatic reopens after this reset: %s",
+    async reset => {
+      const env = await exhaustReopens();
+      if (reset === "tap") await env.tap();
+      else await env.input.setDevice({ inputDeviceId: "mic-1" });
+      expect(env.getUserMedia).toHaveBeenCalledOnce();
+
+      for (let round = 0; round < 10; round++) await env.playThenEnd(0);
+      expect(env.getUserMedia).toHaveBeenCalledTimes(4);
+      expect(env.waitsForGesture()).toBe(true);
+      await env.input.close();
+    }
+  );
+
+  it("does not allow more reopens after a key press or a failed app switch", async () => {
+    const env = await exhaustReopens();
+    await env.pressKey();
+    env.getUserMedia.mockRejectedValueOnce(failure("NotReadableError"));
+    await expect(env.input.setDevice()).rejects.toThrow("capture failed");
+    await env.changeDevices();
+    expect(env.getUserMedia).toHaveBeenCalledOnce();
+    expect(env.waitsForGesture()).toBe(true);
+    await env.input.close();
+  });
+
+  it("keeps the count when a reopened track is muted and unmuted", async () => {
+    const env = await startInput();
+    const tracks = reopenedTracks(env);
+    env.track.end();
+    await flush();
+
+    for (let round = 0; round < 10; round++) {
+      tracks.at(-1)?.setMuted(true);
+      tracks.at(-1)?.setMuted(false);
+      env.sendVolume(0.5);
+      tracks.at(-1)?.end();
+      await flush();
+    }
+    expect(env.getUserMedia).toHaveBeenCalledTimes(3);
+    await env.input.close();
+  });
+
+  it("reopens a track that ends soon after the session starts and a mute was lifted", async () => {
+    const env = await startInput();
+    reopenedTracks(env);
+    env.track.setMuted(true);
+    env.track.setMuted(false);
+    env.track.end();
+    await flush();
+    expect(env.getUserMedia).toHaveBeenCalledOnce();
+    expect(env.waitsForGesture()).toBe(false);
+    await env.input.close();
+  });
+
+  it("limits reopens the same way while the app has muted the input", async () => {
+    const env = await startInput();
+    await env.input.setMuted(true);
+    const tracks = reopenedTracks(env);
+    env.track.end();
+    await flush();
+    for (let round = 0; round < 10; round++) {
+      env.sendVolume(0.5);
+      tracks.at(-1)?.end();
+      await flush();
+    }
+    expect(env.getUserMedia).toHaveBeenCalledTimes(3);
+    expect(env.input.isMuted()).toBe(true);
+    await env.input.close();
+  });
+
+  it("leaves no timer or reopen behind when closed soon after a reopen", async () => {
+    const env = await startInput();
+    const tracks = reopenedTracks(env);
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    env.track.end();
+    await vi.advanceTimersByTimeAsync(0);
+    env.sendVolume(0.5);
+    expect(tracks).toHaveLength(1);
+    expect(vi.getTimerCount()).toBe(0);
+
+    await env.input.close();
+    tracks[0]?.end();
+    navigator.mediaDevices.dispatchEvent(new Event("devicechange"));
+    document.dispatchEvent(new Event("click"));
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(env.getUserMedia).toHaveBeenCalledOnce();
   });
 
   it("does not report again when a reopened track ends before any sound", async () => {
