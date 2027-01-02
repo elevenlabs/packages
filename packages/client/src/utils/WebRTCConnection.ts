@@ -8,15 +8,10 @@ import { isJsonObject } from "./assert.js";
 import { extractApiErrorMessage } from "./errors.js";
 import { sourceInfo } from "../sourceInfo.js";
 import { isValidSocketEvent, type OutgoingSocketEvent } from "./events.js";
-import {
-  Room,
-  RoomEvent,
-  Track,
-  ConnectionState,
-  DisconnectReason,
-  createLocalAudioTrack,
-} from "livekit-client";
 import type {
+  Room,
+  DisconnectReason,
+  Track,
   LocalAudioTrack,
   RemoteAudioTrack,
   Participant,
@@ -28,6 +23,7 @@ import {
   CONVERSATION_INITIATION_CLIENT_DATA_TYPE,
 } from "./overrides.js";
 import { arrayBufferToBase64 } from "./audio.js";
+import { liveKit, loadLiveKit } from "./livekit.js";
 import type { InputController, InputDeviceConfig } from "../InputController.js";
 import type {
   OutputController,
@@ -60,13 +56,15 @@ function isAvatar(room: Room, participant: Participant): boolean {
 
 // Reasons LiveKit gives when the room was closed on purpose. Any other reason,
 // or none, means the connection failed.
-const DELIBERATE_DISCONNECT_REASONS: ReadonlySet<DisconnectReason | undefined> =
-  new Set([
-    DisconnectReason.CLIENT_INITIATED,
-    DisconnectReason.PARTICIPANT_REMOVED,
-    DisconnectReason.ROOM_DELETED,
-    DisconnectReason.ROOM_CLOSED,
-  ]);
+function isDeliberateDisconnect(reason: DisconnectReason | undefined) {
+  const { DisconnectReason } = liveKit();
+  return (
+    reason === DisconnectReason.CLIENT_INITIATED ||
+    reason === DisconnectReason.PARTICIPANT_REMOVED ||
+    reason === DisconnectReason.ROOM_DELETED ||
+    reason === DisconnectReason.ROOM_CLOSED
+  );
+}
 
 // Convert WSS origin to HTTPS for API calls
 function convertWssToHttps(origin: string): string {
@@ -89,7 +87,7 @@ const isAgent = ({ identity }: Pick<RemoteParticipant, "identity">) =>
 
 function waitForAgent(room: Room, timeoutMs = AGENT_JOIN_TIMEOUT_MS) {
   return new Promise<void>((resolve, reject) => {
-    if (room.state === ConnectionState.Disconnected) {
+    if (room.state === liveKit().ConnectionState.Disconnected) {
       reject(new Error("Disconnected while waiting for agent to join"));
       return;
     }
@@ -100,8 +98,11 @@ function waitForAgent(room: Room, timeoutMs = AGENT_JOIN_TIMEOUT_MS) {
 
     const cleanup = () => {
       clearTimeout(timeoutId);
-      room.off(RoomEvent.ParticipantConnected, onParticipantConnected);
-      room.off(RoomEvent.Disconnected, onDisconnected);
+      room.off(
+        liveKit().RoomEvent.ParticipantConnected,
+        onParticipantConnected
+      );
+      room.off(liveKit().RoomEvent.Disconnected, onDisconnected);
     };
     const onParticipantConnected = (participant: RemoteParticipant) => {
       if (isAgent(participant)) {
@@ -118,8 +119,8 @@ function waitForAgent(room: Room, timeoutMs = AGENT_JOIN_TIMEOUT_MS) {
       reject(new Error("Timeout waiting for agent to join the room"));
     }, timeoutMs);
 
-    room.on(RoomEvent.ParticipantConnected, onParticipantConnected);
-    room.on(RoomEvent.Disconnected, onDisconnected);
+    room.on(liveKit().RoomEvent.ParticipantConnected, onParticipantConnected);
+    room.on(liveKit().RoomEvent.Disconnected, onDisconnected);
   });
 }
 
@@ -207,7 +208,9 @@ export class WebRTCConnection extends BaseConnection {
 
       // Get the microphone track publication
       const micTrackPublication =
-        this.room.localParticipant.getTrackPublication(Track.Source.Microphone);
+        this.room.localParticipant.getTrackPublication(
+          liveKit().Track.Source.Microphone
+        );
 
       if (micTrackPublication?.track) {
         try {
@@ -230,7 +233,7 @@ export class WebRTCConnection extends BaseConnection {
       // have replaced the underlying MediaStreamTrack during mute/unmute.
       if (!isMuted) {
         const track = this.room.localParticipant.getTrackPublication(
-          Track.Source.Microphone
+          liveKit().Track.Source.Microphone
         )?.track;
         if (track) {
           this.setupInputAnalyser(track.mediaStreamTrack);
@@ -315,6 +318,12 @@ export class WebRTCConnection extends BaseConnection {
   public static async create(
     config: WebRTCConnectionConfig
   ): Promise<WebRTCConnection> {
+    // Fetch livekit-client while the token request is in flight. The no-op
+    // catch keeps a failed load from being reported as unhandled when the
+    // token request fails first; awaiting it below still throws.
+    const liveKitReady = loadLiveKit();
+    liveKitReady.catch(() => {});
+
     let conversationToken: string;
 
     // Handle different authentication scenarios
@@ -372,6 +381,7 @@ export class WebRTCConnection extends BaseConnection {
     // connection path can opt back into it. Left undefined so the LiveKit
     // default applies unless the caller says otherwise.
     const singlePeerConnection = config.webRtc?.singlePeerConnection;
+    const { Room } = await liveKitReady;
     const room = new Room(
       singlePeerConnection === undefined ? undefined : { singlePeerConnection }
     );
@@ -403,7 +413,7 @@ export class WebRTCConnection extends BaseConnection {
       const micEnabled = config.textOnly
         ? Promise.resolve()
         : new Promise<void>((resolve, reject) => {
-            room.once(RoomEvent.SignalConnected, () => {
+            room.once(liveKit().RoomEvent.SignalConnected, () => {
               connection
                 .enableMicrophone(config.inputDeviceId)
                 .then(() => resolve())
@@ -423,10 +433,10 @@ export class WebRTCConnection extends BaseConnection {
           resolve();
         } else {
           const onConnected = () => {
-            room.off(RoomEvent.Connected, onConnected);
+            room.off(liveKit().RoomEvent.Connected, onConnected);
             resolve();
           };
-          room.on(RoomEvent.Connected, onConnected);
+          room.on(liveKit().RoomEvent.Connected, onConnected);
         }
       });
 
@@ -435,7 +445,7 @@ export class WebRTCConnection extends BaseConnection {
 
       // Set up input analyser from the local mic track for volume metering
       const micTrack = room.localParticipant.getTrackPublication(
-        Track.Source.Microphone
+        liveKit().Track.Source.Microphone
       )?.track;
       if (micTrack) {
         connection.setupInputAnalyser(micTrack.mediaStreamTrack);
@@ -472,28 +482,30 @@ export class WebRTCConnection extends BaseConnection {
   }
 
   private setupRoomEventListeners() {
-    this.room.on(RoomEvent.Connected, () => {
+    this.room.on(liveKit().RoomEvent.Connected, () => {
       this.isConnected = true;
     });
 
-    this.room.on(RoomEvent.Disconnected, reason => {
+    this.room.on(liveKit().RoomEvent.Disconnected, reason => {
       this.isConnected = false;
       const context = { type: "close", reason: reason?.toString() };
       this.disconnect(
-        DELIBERATE_DISCONNECT_REASONS.has(reason)
+        isDeliberateDisconnect(reason)
           ? { reason: "agent", context }
           : {
               reason: "error",
               message: `LiveKit room disconnected: ${
-                DisconnectReason[reason ?? DisconnectReason.UNKNOWN_REASON]
+                liveKit().DisconnectReason[
+                  reason ?? liveKit().DisconnectReason.UNKNOWN_REASON
+                ]
               }`,
               context,
             }
       );
     });
 
-    this.room.on(RoomEvent.ConnectionStateChanged, state => {
-      if (state === ConnectionState.Disconnected) {
+    this.room.on(liveKit().RoomEvent.ConnectionStateChanged, state => {
+      if (state === liveKit().ConnectionState.Disconnected) {
         this.isConnected = false;
         this.disconnect({
           reason: "error",
@@ -505,7 +517,7 @@ export class WebRTCConnection extends BaseConnection {
 
     // Handle incoming data messages
     this.room.on(
-      RoomEvent.DataReceived,
+      liveKit().RoomEvent.DataReceived,
       (payload: Uint8Array, _participant) => {
         try {
           const message = JSON.parse(new TextDecoder().decode(payload));
@@ -540,20 +552,20 @@ export class WebRTCConnection extends BaseConnection {
     );
 
     this.room.on(
-      RoomEvent.TrackSubscribed,
+      liveKit().RoomEvent.TrackSubscribed,
       async (
         track: Track,
         _publication: TrackPublication,
         participant: Participant
       ) => {
         const avatar = isAvatar(this.room, participant);
-        if (avatar && track.kind === Track.Kind.Video) {
+        if (avatar && track.kind === liveKit().Track.Kind.Video) {
           this.setAvatarVideoTrack(track.mediaStreamTrack);
-        } else if (avatar && track.kind === Track.Kind.Audio) {
+        } else if (avatar && track.kind === liveKit().Track.Kind.Audio) {
           this.avatarAudioTrack = track as RemoteAudioTrack;
           await this.playRemoteAudio(this.avatarAudioTrack);
         } else if (
-          track.kind === Track.Kind.Audio &&
+          track.kind === liveKit().Track.Kind.Audio &&
           participant.identity.includes("agent")
         ) {
           this.agentAudioTrack = track as RemoteAudioTrack;
@@ -562,7 +574,7 @@ export class WebRTCConnection extends BaseConnection {
       }
     );
 
-    this.room.on(RoomEvent.TrackUnsubscribed, (track: Track) => {
+    this.room.on(liveKit().RoomEvent.TrackUnsubscribed, (track: Track) => {
       if (track.mediaStreamTrack === this.avatarVideoTrack) {
         this.setAvatarVideoTrack(null);
       }
@@ -580,7 +592,7 @@ export class WebRTCConnection extends BaseConnection {
     });
 
     this.room.on(
-      RoomEvent.ActiveSpeakersChanged,
+      liveKit().RoomEvent.ActiveSpeakersChanged,
       async (speakers: Participant[]) => {
         const speaker = speakers[0];
         if (speaker && isAvatar(this.room, speaker)) {
@@ -597,7 +609,7 @@ export class WebRTCConnection extends BaseConnection {
     );
 
     this.room.on(
-      RoomEvent.ParticipantDisconnected,
+      liveKit().RoomEvent.ParticipantDisconnected,
       (participant: RemoteParticipant) => {
         if (isAvatar(this.room, participant)) {
           this.updateMode("listening");
@@ -607,7 +619,7 @@ export class WebRTCConnection extends BaseConnection {
           queueMicrotask(() => {
             const state = this.room.state;
             this.disconnect(
-              state === ConnectionState.Connected
+              state === liveKit().ConnectionState.Connected
                 ? {
                     reason: "agent",
                     context: { type: "close", reason: "agent disconnected" },
@@ -859,7 +871,9 @@ export class WebRTCConnection extends BaseConnection {
 
     try {
       const currentMicTrackPublication =
-        this.room.localParticipant.getTrackPublication(Track.Source.Microphone);
+        this.room.localParticipant.getTrackPublication(
+          liveKit().Track.Source.Microphone
+        );
       if (currentMicTrackPublication?.track) {
         await this.room.localParticipant.unpublishTrack(
           currentMicTrackPublication.track
@@ -881,7 +895,7 @@ export class WebRTCConnection extends BaseConnection {
 
       await this.room.localParticipant.publishTrack(audioTrack, {
         name: "microphone",
-        source: Track.Source.Microphone,
+        source: liveKit().Track.Source.Microphone,
       });
 
       // The session may have ended while the track was being published.
@@ -898,7 +912,7 @@ export class WebRTCConnection extends BaseConnection {
       }
 
       const publication = this.room.localParticipant.getTrackPublication(
-        Track.Source.Microphone
+        liveKit().Track.Source.Microphone
       );
       if (publication?.track !== audioTrack) {
         audioTrack.stop();
@@ -909,7 +923,7 @@ export class WebRTCConnection extends BaseConnection {
         try {
           await this.room.localParticipant.setMicrophoneEnabled(!this._isMuted);
           const recoveredTrack = this.room.localParticipant.getTrackPublication(
-            Track.Source.Microphone
+            liveKit().Track.Source.Microphone
           )?.track;
           if (recoveredTrack) {
             this.setupInputAnalyser(recoveredTrack.mediaStreamTrack);
@@ -940,7 +954,7 @@ export class WebRTCConnection extends BaseConnection {
     // while the session is starting up; the room state is the teardown
     // signal here instead.
     if (
-      this.room.state === ConnectionState.Disconnected ||
+      this.room.state === liveKit().ConnectionState.Disconnected ||
       !this.room.localParticipant
     ) {
       audioTrack.stop();
@@ -952,7 +966,7 @@ export class WebRTCConnection extends BaseConnection {
     try {
       await this.room.localParticipant.publishTrack(audioTrack, {
         name: "microphone",
-        source: Track.Source.Microphone,
+        source: liveKit().Track.Source.Microphone,
       });
     } catch (error) {
       // An unpublished track is unknown to the room, so disconnecting would
@@ -963,7 +977,7 @@ export class WebRTCConnection extends BaseConnection {
   }
 
   private createMicrophoneTrack(deviceId: string): Promise<LocalAudioTrack> {
-    return createLocalAudioTrack({
+    return liveKit().createLocalAudioTrack({
       deviceId: { exact: deviceId },
       echoCancellation: true,
       noiseSuppression: true,
