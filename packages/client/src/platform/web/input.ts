@@ -132,7 +132,7 @@ export class MediaDeviceInput implements InputController, InputEventTarget {
   }
 
   // Use { ideal } on iOS as a defensive measure - some iOS versions may not support { exact } for deviceId constraints
-  private static getDeviceIdConstraint(
+  static getDeviceIdConstraint(
     deviceId?: string
   ): MediaTrackConstraints["deviceId"] {
     if (!deviceId) {
