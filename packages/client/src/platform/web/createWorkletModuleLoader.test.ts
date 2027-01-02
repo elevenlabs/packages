@@ -161,13 +161,33 @@ describe("createWorkletModuleLoader", () => {
 
   it("reports the requested path when loading from it fails", async () => {
     const load = await freshLoader();
-    const context = createContext(
-      vi.fn().mockRejectedValue(new Error("blocked by CSP"))
-    );
+    const blocked = new Error("blocked by CSP");
+    const context = createContext(vi.fn().mockRejectedValue(blocked));
 
-    await expect(load(context, "/vendor/raw.js")).rejects.toThrow(
+    const result = load(context, "/vendor/raw.js");
+
+    await expect(result).rejects.toThrow(
       "Failed to load the rawAudioProcessor worklet module from path: /vendor/raw.js"
     );
+    await expect(result).rejects.toMatchObject({ cause: blocked });
+  });
+
+  it("keeps the last inlining failure as the cause when no path is given", async () => {
+    const load = await freshLoader();
+    const dataUrlFailure = new Error("data: URLs are blocked");
+    const context = createContext(
+      vi
+        .fn()
+        .mockRejectedValueOnce(new Error("blob: URLs are blocked"))
+        .mockRejectedValueOnce(dataUrlFailure)
+    );
+
+    const result = load(context);
+
+    await expect(result).rejects.toThrow(
+      "Failed to load the rawAudioProcessor worklet module. Make sure the browser supports AudioWorklets."
+    );
+    await expect(result).rejects.toMatchObject({ cause: dataUrlFailure });
   });
 
   it("does not cache a path that failed to load", async () => {
